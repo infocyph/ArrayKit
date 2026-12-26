@@ -344,7 +344,7 @@ DotNotation
     public static function paths(array $array): array
     public static function matches(array $array, string $path): bool
     public static function get(array $array, array|int|string|null $keys = null, mixed $default = null): mixed
-    public static function getSafe(array $array, array|int|string|null $keys = null, mixed $default = null, int $maxDepth = 256, int $maxNodes = 100000, bool $throwOnTooDeep = false): mixed
+    public static function getSafe(array $array, array|int|string|null $keys = null, mixed $default = null, int $maxDepth = 256, int $maxNodes = 100000, bool $throwOnTooDeep = false, bool $allowObjects = true): mixed
     public static function set(array &$array, array|string|null $keys = null, mixed $value = null, bool $overwrite = true): bool
     public static function fill(array &$array, array|string $keys, mixed $value = null): void
     public static function forget(array &$target, array|string|int|null $keys): void
@@ -655,13 +655,16 @@ LazyCollection
 
     public static function from(iterable $source): self
     public static function fromFactory(\Closure $factory): self
+    public static function fromSinglePass(array|\Traversable|\Closure $source): self
+    public static function fromReplayable(iterable $source, int $maxItems): self
     public static function make(mixed $data = []): self
     public function getIterator(): Traversable
     public function cursor(): Generator
     public function mapLazy(callable $callback): self
     public function filterLazy(callable $callback): self
-    public function chunkLazy(int $size, bool $preserveKeys = false): self
+    public function chunkLazy(int $size, bool $preserveKeys = false, bool $rejectDuplicateKeys = false): self
     public function take(int $limit): self
     public function takeUntil(callable $callback): self
     public function withRunwire(RuntimeContext $runtime, ?RequestContext $request = null, ?CoroutineScope $scope = null, int $checkpointEvery = 256): self
     public function all(): array
+    public function allBounded(int $maxItems, bool $preserveKeys = true): array

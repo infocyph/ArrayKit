@@ -158,6 +158,7 @@ trait DotNotationPublicApiTrait
         int $maxDepth = 256,
         int $maxNodes = 100000,
         bool $throwOnTooDeep = false,
+        bool $allowObjects = true,
     ): mixed {
         if ($keys === null) {
             return $array;
@@ -185,6 +186,7 @@ trait DotNotationPublicApiTrait
                     $maxNodes,
                     $throwOnTooDeep,
                     $visitedNodes,
+                    $allowObjects,
                 );
             }
 
@@ -199,6 +201,7 @@ trait DotNotationPublicApiTrait
             $maxNodes,
             $throwOnTooDeep,
             $visitedNodes,
+            $allowObjects,
         );
     }
 

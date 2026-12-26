@@ -281,6 +281,26 @@ read without eagerly materializing the remaining source; their replay cache grow
 with the portion consumed. Use ``fromFactory()`` for long-lived or unbounded
 renewable sources when each traversal can create a fresh iterable.
 
+``fromSinglePass()`` accepts an iterable or a lazy factory. The first cursor
+to start consumes the source. Derived collections share that traversal, and
+a second traversal raises ``LogicException``. Short-circuiting releases the
+source when its cursor is closed. A generator or cursor still held by the
+caller retains its PHP lifetime. ``take(0)`` starts no traversal.
+
+``fromReplayable($source, maxItems: ...)`` preserves repeatability with an
+item limit, including yields with duplicate keys. Asking for the first item
+beyond the bound raises ``LengthException`` and keeps the cached prefix
+available to new cursors. The bound counts retained entries. Values can carry
+their own memory and may reference caller-owned objects.
+
+Use ``allBounded($maxItems)`` to limit materialization by yielded entries.
+It raises ``LengthException`` before adding an entry beyond the limit. Both
+``all()`` and ``allBounded()`` preserve keys by default, so later values replace
+earlier values under the same key. ``allBounded(..., preserveKeys: false)``
+collects every yield into a list. ``chunkLazy(..., preserveKeys: true)`` keeps
+the existing distinct-key chunk size. Pass ``rejectDuplicateKeys: true`` to
+raise ``LogicException`` on a repeated key within a chunk.
+
 .. code-block:: php
 
     <?php

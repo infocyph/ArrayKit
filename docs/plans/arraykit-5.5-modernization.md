@@ -67,12 +67,12 @@ Phase IDs P00–P12 differ from priority P0/P1/P2. Fix confirmed safety findings
 | P01 | Full production source, tests/config/docs audit; apply all rule families and map actual defects/overlaps to IDs | Pending |
 | P02 | Code reduction, shared algorithms, Collection/Pipeline consolidation and justified public API review; no incompatible removals in 5.5 | Pending |
 | P03 | Resource and hot-path optimization, OPT01–20; measured native alternatives and equivalence | Pending |
-| P04 | Lazy streaming, replay modes, key semantics, resource ownership and terminal operations (LAZ) | Pending |
+| P04 | Lazy streaming, replay modes, key semantics, resource ownership and terminal operations (LAZ) | Single-pass, replay and materialization limits implemented. Remaining terminal and transformation candidates open. |
 | P05 | Practical array/collection operations (ARR/COL); reuse eager/lazy primitives with matching semantics | Pending |
-| P06 | Compiled/bounded dot paths, guarded traversal and mutation (DOT) | Pending |
+| P06 | Compiled/bounded dot paths, guarded traversal and mutation (DOT) | Path cache retention bounded and array-only reads available. Compiled public paths and bounded mutations open. |
 | P07 | ArrayShape/config structure, merge, cache and immutable runtime contracts (CFG) | Pending |
 | P08 | DTO coercion, metadata, readonly construction and graph safety (DTO) | Pending |
-| P09 | Dotenv/environment boundaries and parser differential tests (ENV) | Pending |
+| P09 | Dotenv/environment boundaries and parser differential tests (ENV) | Input and expansion budgets implemented. Differential parser checks pending. |
 | P10 | Full re-audit, adversarial tests, source/dependency budgets, compatibility, no unresolved blocking findings | Pending |
 | P11 | Comparative benchmarks, persistent-worker/resource and downstream representative workload qualification | Pending |
 | P12 | Documentation, migration/upgrade notes, exact-head CI, release readiness and human approval | Pending |
@@ -112,10 +112,10 @@ All 83 previous feature/audit candidates are preserved, plus 20 optimization tar
 
 | ID | Priority | Candidate / acceptance scope | State |
 | --- | --- | --- | --- |
-| LAZ01 | P0 | Explicit single-pass streaming | Pending |
-| LAZ02 | P0 | Bounded opt-in replay and memoization | Pending |
-| LAZ03 | P0 | Early termination and resource release audit | Pending |
-| LAZ04 | P0 | Duplicate iterable-key semantics | Pending |
+| LAZ01 | P0 | Explicit single-pass streaming | Implemented as `fromSinglePass()` with deterministic repeat rejection. |
+| LAZ02 | P0 | Bounded opt-in replay and memoization | Implemented as `fromReplayable()`. Limits count yielded entries and replay the terminal overflow. |
+| LAZ03 | P0 | Early termination and resource release audit | Focused coverage for source release, suspended replay, and retained caller-owned cursors. |
+| LAZ04 | P0 | Duplicate iterable-key semantics | Optional strict chunk collision checks. Preserve existing overwrite and distinct-key semantics. |
 | LAZ05 | P1 | Lazy flatten and flatMap | Pending |
 | LAZ06 | P1 | Lazy skip, skipWhile and takeWhile | Pending |
 | LAZ07 | P1 | Lazy unique with explicit memory contract | Pending |
@@ -127,7 +127,7 @@ All 83 previous feature/audit candidates are preserved, plus 20 optimization tar
 | LAZ13 | P2 | Lazy grouping of consecutive values | Pending |
 | LAZ14 | P1 | Lazy key transformation and reindexing | Pending |
 | LAZ15 | P1 | Generator-stage fusion where measurably beneficial | Pending |
-| LAZ16 | P0 | Explicit materialization and memory limits | Pending |
+| LAZ16 | P0 | Explicit materialization and memory limits | Implemented as `allBounded()`. Item limits include repeated keys. |
 
 ### Array and collection operations (P05)
 
@@ -192,9 +192,9 @@ All 83 previous feature/audit candidates are preserved, plus 20 optimization tar
 | DOT03 | Audit | Missing-value versus null contracts | Pending |
 | DOT04 | P0 | Wildcard expansion limits | Pending |
 | DOT05 | P0 | Guarded wildcard mutation | Pending |
-| DOT06 | Audit | Consistent atomic array moves and renames | Pending |
-| DOT07 | P0 | Array/object visibility and magic-method audit | Pending |
-| DOT08 | P1 | Path-tokenization allocation optimization | Pending |
+| DOT06 | Audit | Consistent atomic array moves and renames | Existing `Release532BatchATest.php` covers source and reference rollback on destination errors. |
+| DOT07 | P0 | Array/object visibility and magic-method audit | `getSafe(..., allowObjects: false)` prevents magic traversal. Guarded mutations remain open. |
+| DOT08 | P1 | Path-tokenization allocation optimization | Cache excludes long or highly segmented paths. Matched performance evidence pending. |
 
 ### DTO hydration and export (P08)
 
@@ -217,13 +217,13 @@ All 83 previous feature/audit candidates are preserved, plus 20 optimization tar
 
 | ID | Priority | Candidate / acceptance scope | State |
 | --- | --- | --- | --- |
-| ENV01 | P0 | Variable expansion depth limits | Pending |
-| ENV02 | P0 | Maximum expanded-value size | Pending |
-| ENV03 | P0 | Input file and variable-count limits | Pending |
-| ENV04 | P0 | Expansion-amplification resistance | Pending |
+| ENV01 | P0 | Variable expansion depth limits | Implemented with a 64-value active recursion limit. |
+| ENV02 | P0 | Maximum expanded-value size | Implemented with a 1 MiB per-value limit before appending replacements. |
+| ENV03 | P0 | Input file and variable-count limits | Implemented for strings, bounded file reads and streamed lines. |
+| ENV04 | P0 | Expansion-amplification resistance | Implemented with an 8 MiB aggregate budget and incremental replacement. |
 | ENV05 | P0 | Environment-source precedence audit | Pending |
 | ENV06 | P0 | Sensitive values in diagnostics audit | Pending |
-| ENV07 | P1 | Atomic environment-loading semantics | Pending |
+| ENV07 | P1 | Atomic environment-loading semantics | Existing config load/merge parses first and applies only successful parser output. |
 | ENV08 | P1 | Differential parser tests against Symfony Dotenv and phpdotenv | Pending |
 
 ## 6. Domain acceptance contracts
@@ -277,6 +277,7 @@ Use existing GitHub Actions workflow and installed PHPForge tooling. Before each
 | P00-01 | Baseline and version/contract decision | FLOW-04, PERF-01–07, MEM-09, COMPAT-01/02, CONFIG-02 | PHPForge setup commands succeeded. Baseline hosted QA, exact Runwire 4.0.1 and worker acceptance passed. Sphinx failed on the unlinked plan, addressed through the Development toctree. | Hosted docs fix and A/A evidence pending. | [Baseline run](https://github.com/infocyph/ArrayKit/actions/runs/49248605290) |
 | P00-02 | Runwire 5.0 dependency and optional binding qualification | CONFIG-02, COMPAT-01/02/04, OPS-01/02, MEM-09 | Composer updated Runwire alone. Local PHP 8.5.4 Runwire/acceptance selection passed 46 tests and 1,618 assertions. Archived consumers passed without Runwire and with 4.0.1, 4.2 and 5.0. The archive check exposed development artifacts, now excluded. | Local verification passed. Exact 5.0 hosted matrix, soak and matched benchmark pending. | [Draft PR 40](https://github.com/infocyph/ArrayKit/pull/40) |
 | P01-01 onward | Cohesive full audit batches | All applicable 13 families | Reviewed path inventory, findings, contracts, exact-head checks | Pending | — |
+| P04/P06/P09 | Bound lazy data retention, safe path access and dotenv parsing | CORE-01, COMPAT-02/04, MEM-07/09, SEC-01, TYPE-01 | Single-pass cleanup, replay overflow and concurrent cursor tests, array-only path tests, path-cache retention, dotenv depth/size/amplification checks. | Focused regressions passed. Final hosted verification pending. | [Draft PR 40](https://github.com/infocyph/ArrayKit/pull/40) |
 
 Maintain per-ID disposition, phase status, canonical implementation batch, touched paths, source/resource deltas, public contract changes, CI links, failures and risks. Justify not-applicable rules. If an external dependency/running environment prevents qualification, report exact blocker rather than add package, weaken check or claim completion. Reconcile all 83 IDs and 20 OPT targets before readiness. Keep temporary plan until completion and explicit cleanup authorization; Git history retains evidence.
 

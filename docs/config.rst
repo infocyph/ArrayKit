@@ -215,6 +215,13 @@ If you want to parse ``.env`` without loading it into ``Config``:
     $values = dotenv()->parseFile(__DIR__.'/.env');
     $rawValues = dotenv()->parseFileRaw(__DIR__.'/.env');
 
+Dotenv parsing accepts up to 2 MiB of input, 16,384 physical lines and
+8,192 distinct variables. These limits also apply to raw parsing. Expansion
+allows at most 64 nested values, 1 MiB per expanded value and 8 MiB of
+aggregate output including intermediate default expansions. The parser raises
+``UnexpectedValueException`` when it exceeds a limit. Config file loading and
+merging parse the file before applying its values.
+
 Reading Values
 --------------
 

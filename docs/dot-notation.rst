@@ -203,6 +203,10 @@ Safe Traversal Limits
 ---------------------
 
 Use ``getSafe()`` when path traversal depth or node count must be bounded.
+Pass ``allowObjects: false`` for array-only traversal. Objects reached before
+the end of a path resolve as missing in this mode. Leaf objects can still be
+returned as values. ArrayKit does not call object getters or ``all()`` while
+traversing in array-only mode.
 
 .. code-block:: php
 

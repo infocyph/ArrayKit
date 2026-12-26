@@ -8,7 +8,10 @@ use Generator;
 use Infocyph\Runwire\Coroutine\CoroutineScope;
 use Infocyph\Runwire\RequestContext;
 use Infocyph\Runwire\RuntimeContext;
+use InvalidArgumentException;
 use IteratorAggregate;
+use LengthException;
+use LogicException;
 use Traversable;
 
 /**
@@ -45,7 +48,7 @@ final readonly class LazyCollection implements IteratorAggregate
             });
         }
 
-        return new self(self::replayableFactory($source));
+        return self::fromReplay($source, null);
     }
 
     /**
@@ -65,6 +68,48 @@ final readonly class LazyCollection implements IteratorAggregate
                 unset($binding);
 
                 return $factory();
+            },
+        );
+    }
+
+    /**
+     * Replay a consumed prefix of at most $maxItems entries, including duplicate keys.
+     *
+     * @template TSourceKey of array-key
+     * @template TSourceValue
+     * @param iterable<TSourceKey, TSourceValue> $source
+     * @return self<TSourceKey, TSourceValue>
+     * @throws \InvalidArgumentException
+     */
+    public static function fromReplayable(iterable $source, int $maxItems): self
+    {
+        self::assertItemLimit($maxItems);
+
+        return self::fromReplay($source, $maxItems);
+    }
+
+    /**
+     * Consume the iterable or factory once. Derived collections share the same traversal.
+     *
+     * @template TSourceKey of array-key
+     * @template TSourceValue
+     * @param iterable<TSourceKey, TSourceValue>|(\Closure(): iterable<TSourceKey, TSourceValue>) $source
+     * @return self<TSourceKey, TSourceValue>
+     */
+    public static function fromSinglePass(iterable|\Closure $source): self
+    {
+        return self::fromFactory(
+            /** @return iterable<TSourceKey, TSourceValue> */
+            static function () use (&$source): iterable {
+                /** @phpstan-var iterable<TSourceKey, TSourceValue>|(\Closure(): iterable<TSourceKey, TSourceValue>)|null $remaining */
+                $remaining = $source;
+                if ($remaining === null) {
+                    throw new LogicException('A single-pass lazy collection can only be traversed once.');
+                }
+
+                $source = null;
+
+                return $remaining instanceof \Closure ? $remaining() : $remaining;
             },
         );
     }
@@ -101,35 +146,30 @@ final readonly class LazyCollection implements IteratorAggregate
     }
 
     /**
+     * Count yielded items toward the limit before storing them in an array.
+     *
+     * @return array<TKey|int, TValue>
+     * @throws \Throwable
+     */
+    public function allBounded(int $maxItems, bool $preserveKeys = true): array
+    {
+        self::assertItemLimit($maxItems);
+
+        return iterator_to_array($this->boundedCursor($maxItems), $preserveKeys);
+    }
+
+    /**
      * @return self<int, array<int|string, TValue>>
      * @throws \InvalidArgumentException
      */
-    public function chunkLazy(int $size, bool $preserveKeys = false): self
+    public function chunkLazy(int $size, bool $preserveKeys = false, bool $rejectDuplicateKeys = false): self
     {
         if ($size < 1) {
             throw new \InvalidArgumentException('Chunk size must be at least 1.');
         }
 
         return new self(
-            function (?RunwireLazyBinding $binding) use ($size, $preserveKeys): Generator {
-                $chunk = [];
-                foreach ($this->cursorWithBinding($binding) as $key => $value) {
-                    if ($preserveKeys) {
-                        $chunk[$key] = $value;
-                    } else {
-                        $chunk[] = $value;
-                    }
-
-                    if (count($chunk) === $size) {
-                        yield $chunk;
-                        $chunk = [];
-                    }
-                }
-
-                if ($chunk !== []) {
-                    yield $chunk;
-                }
-            },
+            fn(?RunwireLazyBinding $binding): Generator => $this->chunkedCursor($binding, $size, $preserveKeys, $rejectDuplicateKeys),
             $this->runwire,
             true,
         );
@@ -276,45 +316,12 @@ final readonly class LazyCollection implements IteratorAggregate
         );
     }
 
-    /**
-     * Normalize traversable input without forcing eager materialization.
-     *
-     * @param Traversable<array-key, mixed> $source
-     * @return self<array-key, mixed>
-     */
-    private static function fromTraversable(Traversable $source): self
+    /** @throws \InvalidArgumentException */
+    private static function assertItemLimit(int $maxItems): void
     {
-        return new self(self::replayableFactory($source));
-    }
-
-    /** @param array<array-key, mixed> $source */
-    private static function hasReferencedEntries(array $source): bool
-    {
-        return array_any(array_keys($source), fn($key) => \ReflectionReference::fromArrayElement($source, $key) !== null);
-    }
-
-    /**
-     * @template TSourceKey of array-key
-     * @template TSourceValue
-     * @param Generator<TSourceKey, TSourceValue> $sourceCursor
-     * @return array{0: TSourceKey, 1: TSourceValue}|null
-     */
-    private static function pullReplayEntry(Generator $sourceCursor, bool &$advancePending): ?array
-    {
-        if ($advancePending) {
-            $sourceCursor->next();
-            $advancePending = false;
+        if ($maxItems < 0) {
+            throw new InvalidArgumentException('Lazy item limit must be zero or greater.');
         }
-
-        if (!$sourceCursor->valid()) {
-            return null;
-        }
-
-        // A valid generator has a current value of its declared yielded type, including null when allowed.
-        /** @var TSourceValue $value */
-        $value = $sourceCursor->current();
-
-        return [$sourceCursor->key(), $value];
     }
 
     /**
@@ -326,93 +333,72 @@ final readonly class LazyCollection implements IteratorAggregate
      * @template TSourceValue
      *
      * @param iterable<TSourceKey, TSourceValue> $source
-     * @return \Closure(?RunwireLazyBinding): iterable<TSourceKey, TSourceValue>
+     * @return self<TSourceKey, TSourceValue>
      */
-    private static function replayableFactory(iterable $source): \Closure
+    private static function fromReplay(iterable $source, ?int $maxItems): self
     {
-        /** @var list<array{0: TSourceKey, 1: TSourceValue}> $cache */
-        $cache = [];
-        $sourceCursor = null;
-        $sourceAdvancePending = false;
-        $exhausted = false;
-        $failure = null;
+        $replay = new LazyReplay($source, $maxItems);
 
-        return static function (?RunwireLazyBinding $binding) use (
-            $source,
-            &$cache,
-            &$sourceCursor,
-            &$sourceAdvancePending,
-            &$exhausted,
-            &$failure,
-        ): Generator {
-            unset($binding);
-
-            return self::replayCursor($source, $cache, $sourceCursor, $sourceAdvancePending, $exhausted, $failure);
-        };
+        return self::fromFactory(
+            /** @return Generator<TSourceKey, TSourceValue> */
+            static fn(): Generator => $replay->cursor(),
+        );
     }
 
     /**
-     * @template TSourceKey of array-key
-     * @template TSourceValue
-     * @param iterable<TSourceKey, TSourceValue> $source
-     * @param list<array{0: TSourceKey, 1: TSourceValue}> $cache
-     * @param Generator<TSourceKey, TSourceValue>|null $sourceCursor
-     * @return Generator<TSourceKey, TSourceValue>
+     * Normalize traversable input without forcing eager materialization.
+     *
+     * @param Traversable<array-key, mixed> $source
+     * @return self<array-key, mixed>
+     */
+    private static function fromTraversable(Traversable $source): self
+    {
+        return self::fromReplay($source, null);
+    }
+
+    /** @param array<array-key, mixed> $source */
+    private static function hasReferencedEntries(array $source): bool
+    {
+        return array_any(array_keys($source), fn($key) => \ReflectionReference::fromArrayElement($source, $key) !== null);
+    }
+
+    /**
+     * @return Generator<TKey, TValue>
      * @throws \Throwable
      */
-    private static function replayCursor(
-        iterable $source,
-        array &$cache,
-        ?Generator &$sourceCursor,
-        bool &$sourceAdvancePending,
-        bool &$exhausted,
-        ?\Throwable &$failure,
-    ): Generator {
-        $position = 0;
-
-        while (true) {
-            if (isset($cache[$position])) {
-                [$key, $value] = $cache[$position];
-                yield $key => $value;
-                $position++;
-
-                continue;
+    private function boundedCursor(int $remaining): Generator
+    {
+        foreach ($this->cursor() as $key => $value) {
+            if ($remaining-- === 0) {
+                throw new LengthException('Lazy materialization exceeds its item limit.');
             }
 
-            if ($failure !== null) {
-                throw $failure;
+            yield $key => $value;
+        }
+    }
+
+    /**
+     * @return Generator<int, array<int|string, TValue>>
+     * @throws \Throwable
+     */
+    private function chunkedCursor(?RunwireLazyBinding $binding, int $size, bool $preserveKeys, bool $rejectDuplicateKeys): Generator
+    {
+        $chunk = [];
+        foreach ($this->cursorWithBinding($binding) as $key => $value) {
+            $index = $preserveKeys ? $key : count($chunk);
+            if ($rejectDuplicateKeys && array_key_exists($index, $chunk)) {
+                throw new LogicException('Duplicate lazy chunk key.');
             }
 
-            if ($exhausted) {
-                return;
+            $chunk[$index] = $value;
+            if (count($chunk) === $size) {
+                yield $chunk;
+                $chunk = [];
             }
+        }
 
-            $sourceCursor ??= (static function () use ($source): Generator {
-                yield from $source;
-            })();
-
-            try {
-                $entry = self::pullReplayEntry($sourceCursor, $sourceAdvancePending);
-            } catch (\Throwable $error) {
-                $failure = $error;
-                $sourceCursor = null;
-                $sourceAdvancePending = false;
-
-                throw $error;
-            }
-
-            if ($entry === null) {
-                $exhausted = true;
-                $sourceCursor = null;
-
-                return;
-            }
-
-            $cache[] = $entry;
-            $sourceAdvancePending = true;
-
-            yield $entry[0] => $entry[1];
-            $position++;
+        if ($chunk !== []) {
+            yield $chunk;
         }
     }
 

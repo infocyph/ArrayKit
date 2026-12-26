@@ -11,6 +11,8 @@ use UnexpectedValueException;
 
 final class EnvParser
 {
+    private const int MAX_INPUT_BYTES = 2 * 1024 * 1024;
+
     private function __construct() {}
 
     /**
@@ -77,11 +79,21 @@ final class EnvParser
         return EnvValueResolver::restoreLiteralDollars(EnvLineParser::parseContents($contents));
     }
 
+    /** @throws \UnexpectedValueException */
+    private static function assertInputSize(int $bytes): void
+    {
+        if ($bytes > self::MAX_INPUT_BYTES) {
+            throw new UnexpectedValueException('Environment input exceeds 2 MiB.');
+        }
+    }
+
     /**
      * @throws \UnexpectedValueException
      */
     private static function assertSafeContents(string $contents, string $path): void
     {
+        self::assertInputSize(strlen($contents));
+
         if (str_starts_with($contents, "\xEF\xBB\xBF")) {
             throw new UnexpectedValueException("Environment file [{$path}] must not start with a byte-order mark.");
         }
@@ -101,7 +113,7 @@ final class EnvParser
             throw new InvalidArgumentException("Environment file [{$path}] is not readable.");
         }
 
-        $contents = file_get_contents($path);
+        $contents = file_get_contents($path, length: self::MAX_INPUT_BYTES + 1);
         if ($contents === false) {
             throw new InvalidArgumentException("Environment file [{$path}] could not be read.");
         }
@@ -119,8 +131,12 @@ final class EnvParser
     private static function safeLines(iterable $lines): \Generator
     {
         $first = true;
+        $bytes = 0;
 
         foreach ($lines as $number => $line) {
+            $bytes += strlen($line);
+            self::assertInputSize($bytes);
+
             if ($first && str_starts_with($line, "\xEF\xBB\xBF")) {
                 throw new UnexpectedValueException('Environment lines must not start with a byte-order mark.');
             }

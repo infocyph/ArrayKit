@@ -14,7 +14,24 @@ final class EnvValueResolver
 {
     public const string LITERAL_DOLLAR = "\0";
 
-    private function __construct() {}
+    private const int MAX_DEPTH = 64;
+
+    private const int MAX_EXPANDED_BYTES = 8 * 1024 * 1024;
+
+    private const int MAX_VALUE_BYTES = 1024 * 1024;
+
+    private const string REFERENCE = '/(?<!\\\\)(?P<slashes>\\\\*)\$(?:\{(?P<brace>[A-Za-z_][A-Za-z0-9_]*)(?:(?P<operator>:-|:=)(?P<default>[^}]*))?\}|(?P<plain>[A-Za-z_][A-Za-z0-9_]*))/';
+
+    private int $remainingBytes = self::MAX_EXPANDED_BYTES;
+
+    /** @var array<string, string|null> */
+    private array $resolved = [];
+
+    /** @var array<string, true> */
+    private array $resolving = [];
+
+    /** @param array<string, string|null> $items */
+    private function __construct(private readonly array $items) {}
 
     public static function protectEscapedDollars(string $value): string
     {
@@ -35,12 +52,12 @@ final class EnvValueResolver
      */
     public static function resolve(array $items): array
     {
-        $resolved = [];
+        $resolver = new self($items);
         foreach ($items as $name => $_) {
-            $resolved[$name] = self::resolveName($name, $items, $resolved, []);
+            $resolver->resolveName($name, 1);
         }
 
-        return array_intersect_key($resolved, $items);
+        return array_intersect_key($resolver->resolved, $items);
     }
 
     /**
@@ -63,17 +80,14 @@ final class EnvValueResolver
      */
     private static function assertClosedVariableExpansions(string $value): void
     {
-        $length = strlen($value);
-        for ($index = 0; $index < $length - 1; $index++) {
-            if ($value[$index] !== '$' || $value[$index + 1] !== '{') {
-                continue;
+        $lastBrace = strrpos($value, '}');
+        $offset = $lastBrace === false ? 0 : $lastBrace + 1;
+        while (($index = strpos($value, '${', $offset)) !== false) {
+            if (!self::isEscapedAt($value, $index)) {
+                throw new UnexpectedValueException('Unclosed braces on environment variable expansion.');
             }
 
-            if (self::isEscapedAt($value, $index) || str_contains(substr($value, $index + 2), '}')) {
-                continue;
-            }
-
-            throw new UnexpectedValueException('Unclosed braces on environment variable expansion.');
+            $offset = $index + 2;
         }
     }
 
@@ -111,109 +125,121 @@ final class EnvValueResolver
         return $value === false ? null : $value;
     }
 
+    /** @throws \UnexpectedValueException */
+    private function append(string &$result, string $part): void
+    {
+        $this->consumeBytes(strlen($result), strlen($part));
+        $result .= $part;
+    }
+
     /**
-     * @param array<string, string|null> $items
-     * @param array<string, string|null> $resolved
-     * @param array<string, true> $resolving
+     * @param array<array-key, array{string, int}> $matches
      * @throws \UnexpectedValueException
      */
-    private static function lookupVariable(string $name, array $items, array &$resolved, array $resolving): ?string
+    private function appendMatch(string &$result, array $matches, int $depth): void
     {
-        if (array_key_exists($name, $items)) {
-            if (isset($resolving[$name])) {
-                throw new UnexpectedValueException("Circular environment variable reference detected for [{$name}].");
-            }
+        $slashes = $matches['slashes'][0] ?? '';
+        if (strlen($slashes) % 2 === 1) {
+            $this->append($result, substr($matches[0][0] ?? '', 1));
 
-            return self::resolveName($name, $items, $resolved, $resolving);
+            return;
         }
 
-        if (array_key_exists($name, $resolved)) {
-            return $resolved[$name];
+        $name = ($matches['brace'][0] ?? '') ?: ($matches['plain'][0] ?? '');
+        $defaultOperator = $matches['operator'][0] ?? '';
+        $value = $this->lookupVariable($name, $depth + 1);
+
+        if (($value === null || $value === '') && $defaultOperator !== '') {
+            $value = $this->resolveVariables($matches['default'][0] ?? '', $depth + 1);
+            if ($defaultOperator === ':=') {
+                $this->resolved[$name] = $value;
+            }
+        }
+
+        $this->append($result, $slashes);
+        $this->append($result, $value ?? '');
+    }
+
+    /** @throws \UnexpectedValueException */
+    private function consumeBytes(int $currentBytes, int $additionalBytes): void
+    {
+        if ($additionalBytes > self::MAX_VALUE_BYTES - $currentBytes) {
+            throw new UnexpectedValueException('Environment expansion exceeds 1 MiB for a single value.');
+        }
+
+        if ($additionalBytes > $this->remainingBytes) {
+            throw new UnexpectedValueException('Environment expansion exceeds 8 MiB of aggregate output.');
+        }
+
+        $this->remainingBytes -= $additionalBytes;
+    }
+
+    /** @throws \UnexpectedValueException */
+    private function lookupVariable(string $name, int $depth): ?string
+    {
+        if (array_key_exists($name, $this->items)) {
+            return $this->resolveName($name, $depth);
+        }
+
+        if (array_key_exists($name, $this->resolved)) {
+            return $this->resolved[$name];
         }
 
         return self::lookupExternalVariable($name);
     }
 
-    /**
-     * @param array<int|string, string> $matches
-     * @param array<string, string|null> $items
-     * @param array<string, string|null> $resolved
-     * @param array<string, true> $resolving
-     * @throws \UnexpectedValueException
-     */
-    private static function resolveMatch(array $matches, array $items, array &$resolved, array $resolving): string
+    /** @throws \UnexpectedValueException */
+    private function resolveName(string $name, int $depth): ?string
     {
-        $slashes = self::stringMatch($matches, 'slashes');
-        if (strlen($slashes) % 2 === 1) {
-            return substr(self::stringMatch($matches, 0), 1);
-        }
-
-        $name = self::stringMatch($matches, 'brace') ?: self::stringMatch($matches, 'plain');
-        $defaultOperator = self::stringMatch($matches, 'operator');
-        $value = self::lookupVariable($name, $items, $resolved, $resolving);
-
-        if (($value === null || $value === '') && $defaultOperator !== '') {
-            $value = self::resolveVariables(self::stringMatch($matches, 'default'), $items, $resolved, $resolving);
-            if ($defaultOperator === ':=') {
-                $resolved[$name] = $value;
-            }
-        }
-
-        return $slashes . ($value ?? '');
-    }
-
-    /**
-     * @param array<string, string|null> $items
-     * @param array<string, string|null> $resolved
-     * @param array<string, true> $resolving
-     * @throws \UnexpectedValueException
-     */
-    private static function resolveName(string $name, array $items, array &$resolved, array $resolving): ?string
-    {
-        if (array_key_exists($name, $resolved)) {
-            return $resolved[$name];
-        }
-
-        if (isset($resolving[$name])) {
+        if (isset($this->resolving[$name])) {
             throw new UnexpectedValueException("Circular environment variable reference detected for [{$name}].");
         }
 
-        $value = $items[$name] ?? null;
-        if ($value === null) {
-            return $resolved[$name] = null;
+        if (array_key_exists($name, $this->resolved)) {
+            return $this->resolved[$name];
         }
 
-        $resolving[$name] = true;
+        $value = $this->items[$name];
+        if ($value === null) {
+            return $this->resolved[$name] = null;
+        }
 
-        return $resolved[$name] = self::resolveVariables($value, $items, $resolved, $resolving);
+        $this->resolving[$name] = true;
+        $resolved = $this->resolveVariables($value, $depth);
+        unset($this->resolving[$name]);
+
+        return $this->resolved[$name] = $resolved;
     }
 
-    /**
-     * @param array<string, string|null> $items
-     * @param array<string, string|null> $resolved
-     * @param array<string, true> $resolving
-     * @throws \UnexpectedValueException
-     */
-    private static function resolveVariables(string $value, array $items, array &$resolved, array $resolving): string
+    /** @throws \UnexpectedValueException */
+    private function resolveVariables(string $value, int $depth): string
     {
+        if ($depth > self::MAX_DEPTH) {
+            throw new UnexpectedValueException('Environment expansion exceeds 64 nested values.');
+        }
+
+        if (!str_contains($value, '$')) {
+            $this->consumeBytes(0, strlen($value));
+
+            return str_replace(self::LITERAL_DOLLAR, '$', $value);
+        }
+
         self::assertClosedVariableExpansions($value);
+        $result = '';
+        $offset = 0;
+        while (($matched = preg_match(self::REFERENCE, $value, $matches, PREG_OFFSET_CAPTURE, $offset)) === 1) {
+            [$reference, $start] = $matches[0];
+            $this->append($result, substr($value, $offset, $start - $offset));
+            $this->appendMatch($result, $matches, $depth);
+            $offset = $start + strlen($reference);
+        }
 
-        $value = preg_replace_callback(
-            '/(?<!\\\\)(?P<slashes>\\\\*)\$(?:\{(?P<brace>[A-Za-z_][A-Za-z0-9_]*)(?:(?P<operator>:-|:=)(?P<default>[^}]*))?\}|(?P<plain>[A-Za-z_][A-Za-z0-9_]*))/',
-            static function (array $matches) use ($items, &$resolved, $resolving): string {
-                return self::resolveMatch($matches, $items, $resolved, $resolving);
-            },
-            $value,
-        );
+        if ($matched === false) {
+            throw new UnexpectedValueException('Environment variable expansion failed.');
+        }
 
-        return str_replace(self::LITERAL_DOLLAR, '$', $value ?? '');
-    }
+        $this->append($result, substr($value, $offset));
 
-    /**
-     * @param array<array-key, mixed> $matches
-     */
-    private static function stringMatch(array $matches, int|string $key): string
-    {
-        return isset($matches[$key]) && is_string($matches[$key]) ? $matches[$key] : '';
+        return str_replace(self::LITERAL_DOLLAR, '$', $result);
     }
 }

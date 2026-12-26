@@ -101,9 +101,9 @@ final class DotNotationPathOps
         return match ($segment) {
             '\\*' => '*',
             '\\{first}' => '{first}',
-            '{first}' => self::resolveFirst($target) ?? '{first}',
+            '{first}' => self::resolveEndpoint($target, last: false) ?? '{first}',
             '\\{last}' => '{last}',
-            '{last}' => self::resolveLast($target) ?? '{last}',
+            '{last}' => self::resolveEndpoint($target, last: true) ?? '{last}',
             default => self::unescapeSegment($segment),
         };
     }
@@ -149,54 +149,18 @@ final class DotNotationPathOps
     {
         /** @var array<string, array<int, string>> $cache */
         static $cache = [];
-        $maxEntries = 1024;
-
         if (isset($cache[$path])) {
             return $cache[$path];
         }
 
-        $segments = [];
-        $current = '';
-        $escaped = false;
-
-        $length = strlen($path);
-        for ($i = 0; $i < $length; $i++) {
-            $char = $path[$i];
-
-            if ($escaped) {
-                $current .= '\\' . $char;
-                $escaped = false;
-
-                continue;
+        $segments = self::tokenizePath($path);
+        if (strlen($path) <= 512 && count($segments) <= 32) {
+            if (count($cache) >= 1024) {
+                $cache = [];
             }
 
-            if ($char === '\\') {
-                $escaped = true;
-
-                continue;
-            }
-
-            if ($char === '.') {
-                $segments[] = $current;
-                $current = '';
-
-                continue;
-            }
-
-            $current .= $char;
+            $cache[$path] = $segments;
         }
-
-        if ($escaped) {
-            $current .= '\\\\';
-        }
-
-        $segments[] = $current;
-
-        if (count($cache) >= $maxEntries) {
-            $cache = [];
-        }
-
-        $cache[$path] = $segments;
 
         return $segments;
     }
@@ -220,10 +184,14 @@ final class DotNotationPathOps
         int $currentDepth = 1,
         int &$visitedNodes = 0,
         int $position = 0,
+        bool $allowObjects = true,
     ): mixed {
         $segmentCount = count($segments);
         for ($index = $position; $index < $segmentCount; $index++) {
-            if (!self::consumeTraversalNode($visitedNodes, $maxNodes, $throwOnTooDeep)) {
+            if (
+                !self::consumeTraversalNode($visitedNodes, $maxNodes, $throwOnTooDeep)
+                || (!$allowObjects && is_object($target))
+            ) {
                 return $missing;
             }
 
@@ -241,6 +209,7 @@ final class DotNotationPathOps
                     $currentDepth + 1,
                     $visitedNodes,
                     $index + 1,
+                    $allowObjects,
                 );
             }
 
@@ -371,46 +340,16 @@ final class DotNotationPathOps
         return false;
     }
 
-    /**
-     * Resolve the {first} segment for an array-like target.
-     */
-    private static function resolveFirst(mixed $target): string|int|null
+    /** Resolve a first or last selector from an array-like target. */
+    private static function resolveEndpoint(mixed $target, bool $last): string|int|null
     {
-        if (is_object($target) && method_exists($target, 'all')) {
-            $arr = $target->all();
-            if (!is_array($arr)) {
-                return null;
-            }
+        $target = is_object($target) && method_exists($target, 'all') ? $target->all() : $target;
 
-            return array_key_first($arr);
+        if (!is_array($target)) {
+            return null;
         }
 
-        if (is_array($target)) {
-            return array_key_first($target);
-        }
-
-        return '{first}';
-    }
-
-    /**
-     * Resolves the {last} segment for an array-like target.
-     */
-    private static function resolveLast(mixed $target): string|int|null
-    {
-        if (is_object($target) && method_exists($target, 'all')) {
-            $arr = $target->all();
-            if (!is_array($arr)) {
-                return null;
-            }
-
-            return array_key_last($arr);
-        }
-
-        if (is_array($target)) {
-            return array_key_last($target);
-        }
-
-        return '{last}';
+        return $last ? array_key_last($target) : array_key_first($target);
     }
 
     /**
@@ -430,6 +369,7 @@ final class DotNotationPathOps
         int $currentDepth,
         int &$visitedNodes,
         int $position,
+        bool $allowObjects,
     ): mixed {
         if ($maxDepth > 0 && $currentDepth > $maxDepth) {
             self::handleTraversalLimit($missing, $throwOnTooDeep, 'Dot path traversal exceeded max depth.');
@@ -453,9 +393,53 @@ final class DotNotationPathOps
             $currentDepth,
             $visitedNodes,
             $position,
+            $allowObjects,
         );
 
         return $resolved === $missing ? $defaultResolver($default) : $resolved;
+    }
+
+    /** @return list<string> */
+    private static function tokenizePath(string $path): array
+    {
+        $segments = [];
+        $current = '';
+        $escaped = false;
+
+        $length = strlen($path);
+        for ($i = 0; $i < $length; $i++) {
+            $char = $path[$i];
+
+            if ($escaped) {
+                $current .= '\\' . $char;
+                $escaped = false;
+
+                continue;
+            }
+
+            if ($char === '\\') {
+                $escaped = true;
+
+                continue;
+            }
+
+            if ($char === '.') {
+                $segments[] = $current;
+                $current = '';
+
+                continue;
+            }
+
+            $current .= $char;
+        }
+
+        if ($escaped) {
+            $current .= '\\\\';
+        }
+
+        $segments[] = $current;
+
+        return $segments;
     }
 
     /**
@@ -477,6 +461,7 @@ final class DotNotationPathOps
         int $currentDepth,
         int &$visitedNodes,
         int $position,
+        bool $allowObjects,
     ): mixed {
         $target = is_object($target) && method_exists($target, 'all') ? $target->all() : $target;
 
@@ -502,6 +487,7 @@ final class DotNotationPathOps
                 $currentDepth,
                 $visitedNodes,
                 $position,
+                $allowObjects,
             );
 
             if (!$throwOnTooDeep && $maxNodes > 0 && $visitedNodes >= $maxNodes) {

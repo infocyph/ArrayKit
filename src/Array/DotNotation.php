@@ -122,6 +122,7 @@ class DotNotation
         int $maxNodes,
         bool $throwOnTooDeep,
         int &$visitedNodes,
+        bool $allowObjects,
     ): mixed {
         if (self::isDirectKey($key)) {
             $visitedNodes++;
@@ -148,6 +149,7 @@ class DotNotation
             $throwOnTooDeep,
             1,
             $visitedNodes,
+            allowObjects: $allowObjects,
         );
 
         return $resolved === $missing ? self::value($default) : $resolved;
