@@ -9,7 +9,7 @@ use Symfony\Component\Process\Process;
 
 require dirname(__DIR__) . '/vendor/autoload.php';
 
-const RELEASE_BASELINE_TAG = '5.3.1';
+const RELEASE_BASELINE_TAG = '5.4.0';
 const RELEASE_REPETITIONS = 3;
 const RELEASE_STABILITY_SPREAD_PERCENT = 10.0;
 

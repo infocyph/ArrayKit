@@ -593,6 +593,7 @@ DTOTrait
     public static function create(array $values): static
     public function fromArray(array $values): static
     public function hydrate(array $values, array $mapping = [], bool $coerce = false): static
+    public function hydrateStrict(array $values, array $mapping = []): static
     public function hydrateNested(array $values, array $mapping = [], bool $coerce = false): static
     public function hydrateNestedGuarded(array $values, array $mapping = [], bool $coerce = false, int $maxDepth = 64, int $maxNodes = 100000): static
     public function toArray(): array
@@ -641,6 +642,7 @@ methods listed in the ``DTOTrait`` section.
     public static function create(array $values): static
     public function fromArray(array $values): static
     public function hydrate(array $values, array $mapping = [], bool $coerce = false): static
+    public function hydrateStrict(array $values, array $mapping = []): static
     public function hydrateNested(array $values, array $mapping = [], bool $coerce = false): static
     public function hydrateNestedGuarded(array $values, array $mapping = [], bool $coerce = false, int $maxDepth = 64, int $maxNodes = 100000): static
     public function toArray(): array

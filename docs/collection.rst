@@ -301,6 +301,13 @@ collects every yield into a list. ``chunkLazy(..., preserveKeys: true)`` keeps
 the existing distinct-key chunk size. Pass ``rejectDuplicateKeys: true`` to
 raise ``LogicException`` on a repeated key within a chunk.
 
+Use ``foreach`` for streaming reductions and stop the loop as soon as a result
+is known. ``iterator_count($rows->cursor())`` counts yields, including repeated
+keys. For a first match, apply ``filterLazy()`` and ``take(1)``. These operations
+start a traversal and follow the collection's source mode. For one-level
+flattening of caller-managed sources, return a generator that uses
+``yield from`` inside ``fromFactory()``.
+
 .. code-block:: php
 
     <?php

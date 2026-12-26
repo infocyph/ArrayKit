@@ -13,6 +13,13 @@ ordinary ArrayKit installs work without Runwire. Hosted CI exercises exact
 Runwire 5.0 on PHP 8.4, 8.5 and 8.6 and exercises the packaged binding in
 isolated consumers on Runwire 4.0.1, 4.2 and 5.0.
 
+Dotenv parsing now enforces the input and expansion limits in :doc:`config`.
+Existing lazy sources keep their repeatability contract. Use the opt-in
+single-pass, bounded replay and bounded materialization modes in
+:doc:`collection` when caller workloads need explicit limits. For exact
+decimal string to integer assignment, use ``hydrateStrict()`` as described in
+:doc:`traits-and-helpers`.
+
 5.4 Upgrade
 -----------
 

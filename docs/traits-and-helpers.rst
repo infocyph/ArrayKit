@@ -18,6 +18,7 @@ Main methods:
 - ``create(array $values): static`` (static constructor)
 - ``fromArray(array $values): static`` (hydrate current instance)
 - ``hydrate(array $values, array $mapping = [], bool $coerce = false): static``
+- ``hydrateStrict(array $values, array $mapping = []): static``
 - ``hydrateNested(array $values, array $mapping = [], bool $coerce = false): static``
 - ``hydrateNestedGuarded(array $values, array $mapping = [], bool $coerce = false, int $maxDepth = 64, int $maxNodes = 100000): static``
 - ``toArray(): array`` (export public properties)
@@ -59,6 +60,14 @@ Incremental Hydration
     $user = new UserDTO();
     $user->fromArray(['name' => 'Bob']);
     $user->fromArray(['age' => 32]);
+
+Use ``hydrateStrict()`` for exact integer input with ordinary PHP typed
+assignment for other fields. An integer field accepts a native integer or
+an in-range decimal string with an optional sign and no leading zeroes.
+Nullable integer fields also accept ``null``. Unknown, static, non-public,
+dynamic, readonly, and hooked properties raise ``InvalidArgumentException``.
+Fields are assigned in input order. Earlier successful assignments persist
+if a later field fails. Use the DTO's constructor for readonly fields.
 
 Bounded DTO Graphs
 ~~~~~~~~~~~~~~~~~~

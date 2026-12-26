@@ -110,21 +110,6 @@ final class EnvValueResolver
         return $backslashes % 2 === 1;
     }
 
-    private static function lookupExternalVariable(string $name): ?string
-    {
-        if (array_key_exists($name, $_ENV)) {
-            return self::externalValueToString($_ENV[$name]);
-        }
-
-        if (array_key_exists($name, $_SERVER) && !str_starts_with($name, 'HTTP_')) {
-            return self::externalValueToString($_SERVER[$name]);
-        }
-
-        $value = getenv($name);
-
-        return $value === false ? null : $value;
-    }
-
     /** @throws \UnexpectedValueException */
     private function append(string &$result, string $part): void
     {
@@ -185,7 +170,7 @@ final class EnvValueResolver
             return $this->resolved[$name];
         }
 
-        return self::lookupExternalVariable($name);
+        return self::externalValueToString(Environment::get($name));
     }
 
     /** @throws \UnexpectedValueException */

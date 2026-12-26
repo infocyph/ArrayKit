@@ -6,12 +6,12 @@
 
 ## 1. Objective and mandatory constraints
 
-Build a feature-rich, resource-light, secure, standalone PHP data and configuration toolkit with the least practical cost per correct operation. Target competitive performance, practical feature coverage and explicit safety across arrays, dot paths, eager/lazy collections, configuration, environment parsing, DTOs and shape assertions. Fastest/most secure/feature-rich are aspirations, not established claims; prove scoped claims with comparable workloads, native semantics and reproducible adversarial evidence.
+Keep ArrayKit a small, secure, standalone PHP data and configuration toolkit. Prefer the smallest production implementation that preserves correctness, public contracts and the measured performance budgets. Use existing public APIs and native PHP where they meet the contract. Add code for a verified defect, a required compatibility boundary or a capability that current primitives cannot provide cleanly.
 
 - Correctness, security, explicit contracts and operational stability first; maximize measured sustained successful RPM within resource budgets. When throughput is equivalent, prefer lower CPU, heap/RSS, I/O, allocations, retained state and complexity (CORE/PERF/MEM). No security or integrity shortcuts for speed. Optimize algorithms and data movement before syntax.
 - Limit Composer changes to the existing PHP constraint edit (`>=8.4` to `^8.4`), the planned Runwire development constraint (`^4.0.1` to `^5.0`), and the corresponding Runwire suggestion text. `^8.4` preserves the 8.4 floor and excludes PHP 9. Record that range in the 5.5 upgrade notes. Keep all other package and extension declarations fixed, including the optional ICU suggestion. ArrayKit's production install remains free of third-party packages. Verify the allowed manifest deltas and resolved versions in CI. Use isolated manifests for comparisons and optional consumer checks.
 - PHP 8.4 minimum, qualification on 8.4/8.5/8.6 with existing extension/runtime matrix; modern PHP native primitives and PSR boundaries only where appropriate. Optional ICU and Runwire integration remain optional; no mandatory runtime adapter or lifecycle takeover.
-- Source size: preferred 450–600 KB (or smaller if justified), proposed upper cap 750,000 bytes for tracked production PHP under src/ (decimal KB). Count all production implementation regardless of placement; separately track package/install/dependency sizes and loaded files/classes. Do not remove security, correctness, meaningful APIs or docs merely to shrink bytes. User approval needed to exceed budget.
+- Minimize production source size against the 368,344-byte 5.4.0 baseline. Prefer net reductions where behavior stays equivalent. Track production bytes and loaded files/classes with each implementation batch and account for required growth. Count production implementation regardless of placement. Preserve necessary checks, documentation, tests and public contracts. Source readability and measured runtime budgets still apply.
 - Consolidate before expanding: one implementation per semantic operation, share eager/lazy primitives only where their contracts truly match. No new collection hierarchy, generic pipeline VM, general expression language or speculative abstraction. No per-item reflection, unnecessary callback dispatch, copying, object graphs, magic methods or hidden materialization. Keep native array fast paths and explicit streaming.
 - No framework coupling; no full serializer/validation framework, HTTP utilities, date/string toolkit, YAML/XML parser, DI container (InterMix), cache backend (CacheLayer), async runtime (Runwire), ORM/persistence, mandatory native extension or convenience-alias explosion. Existing hooks, facade, namespaced helpers, DTO, config and collection contracts retained unless an explicitly approved major release changes them.
 - ArrayKit only. DBLayer and other downstream libraries can be compatibility/host workload references; no source changes in other repositories, no dependency bumps there. Preserve DBLayer ^5.4 compatibility for an additive 5.5 release. Existing DBLayer lazyCollection uses fromFactory; do not claim it uses unbounded replay.
@@ -25,6 +25,7 @@ Build a feature-rich, resource-light, secure, standalone PHP data and configurat
 | Main commit | 77e3223fb496d1f1f00c0b61e95ed14e47869efc |
 | Published release | 5.4.0 |
 | Production source | 368,344 bytes; 38 PHP files |
+| 5.5 candidate source | 370,216 bytes across 39 PHP files. The consolidation batch removed 3,709 bytes from the earlier candidate. The candidate adds 1,872 bytes to 5.4.0. |
 | Tracked file contents | 906,964 bytes |
 | Array/dot subsystem | 176,025 bytes |
 | Config/environment subsystem | 100,376 bytes |
@@ -36,7 +37,7 @@ Build a feature-rich, resource-light, secure, standalone PHP data and configurat
 
 Comparative source snapshots (not installed size, parity or speed): Illuminate Collections 13.x at 8851ce8cda976429e4a1c3571c166d8bdaacdd5d = 235,763 PHP bytes (11 files); Doctrine Collections at 3bfc8db0cde488306bad2619b09fcf5f6f9994c9 = 51,782 PHP bytes (14 files). ArrayKit array/dot + collection = 236,365 bytes. References: [Illuminate Collections](https://github.com/illuminate/collections), [Doctrine Collections](https://github.com/doctrine/collections), [Nette Utils](https://github.com/nette/utils), [loophp/collection](https://github.com/loophp/collection), [Symfony Config](https://github.com/symfony/config), [PropertyAccess](https://github.com/symfony/property-access), [OptionsResolver](https://github.com/symfony/options-resolver), [Serializer](https://github.com/symfony/serializer), [Dotenv](https://github.com/symfony/dotenv), [phpdotenv](https://github.com/vlucas/phpdotenv). Use native PHP arrays/generators as minimum-overhead baseline; do not copy code without license review or add comparator dependencies to ArrayKit.
 
-5.4.0 release docs report passing PHPStan, Psalm, two dependency-resolution QA matrices, result-contract checks, docs, exact Runwire integration and two 300-second worker soaks within 16 MiB growth. Strict 2% performance qualification remains pending. At P00, preserve the historical 5.3.1 benchmark record and establish a comparison against 5.4.0 before changing the representative harness baseline. Record the benchmark tag, SHA and runner settings with each result.
+5.4.0 release docs report passing PHPStan, Psalm, two dependency-resolution QA matrices, result-contract checks, docs, exact Runwire integration and two 300-second worker soaks within 16 MiB growth. The historical 5.3.1 comparison generated benchmark documents in [run 51961119547](https://github.com/infocyph/ArrayKit/actions/runs/51961119547). The representative harness now compares against 5.4.0. Strict 2% performance qualification remains pending on the available hosted runner.
 
 ### Runwire 5.0 upgrade (P00)
 
@@ -63,15 +64,15 @@ Phase IDs P00–P12 differ from priority P0/P1/P2. Fix confirmed safety findings
 
 | Phase | Scope and exit criteria | State |
 | --- | --- | --- |
-| P00 | Pin baseline and public contracts, review tooling and allowed Composer deltas, qualify the Runwire 5.0 upgrade, and establish resource budgets and benchmark variance | Runwire upgrade and production consumers verified locally. Hosted qualification and matched benchmarks pending. |
+| P00 | Pin baseline and public contracts, review tooling and allowed Composer deltas, qualify the Runwire 5.0 upgrade, and establish resource budgets and benchmark variance | Runwire upgrade, packaged consumers and hosted 8.4/8.5/8.6 qualification passed on the resource-boundary batch. Strict benchmark qualification pending. |
 | P01 | Full production source, tests/config/docs audit; apply all rule families and map actual defects/overlaps to IDs | Pending |
-| P02 | Code reduction, shared algorithms, Collection/Pipeline consolidation and justified public API review; no incompatible removals in 5.5 | Pending |
+| P02 | Code reduction, shared algorithms, Collection/Pipeline consolidation and justified public API review; no incompatible removals in 5.5 | Removed internal array and dot-path forwarding, unused traversal branches and duplicate environment lookup. Preserve the documented Pipeline entry points and fallback behavior. |
 | P03 | Resource and hot-path optimization, OPT01–20; measured native alternatives and equivalence | Pending |
 | P04 | Lazy streaming, replay modes, key semantics, resource ownership and terminal operations (LAZ) | Single-pass, replay and materialization limits implemented. Remaining terminal and transformation candidates open. |
 | P05 | Practical array/collection operations (ARR/COL); reuse eager/lazy primitives with matching semantics | Pending |
 | P06 | Compiled/bounded dot paths, guarded traversal and mutation (DOT) | Path cache retention bounded and array-only reads available. Compiled public paths and bounded mutations open. |
 | P07 | ArrayShape/config structure, merge, cache and immutable runtime contracts (CFG) | Pending |
-| P08 | DTO coercion, metadata, readonly construction and graph safety (DTO) | Pending |
+| P08 | DTO coercion, metadata, readonly construction and graph safety (DTO) | Strict integer hydration and local reflection reuse implemented. Existing guarded graph APIs remain available. |
 | P09 | Dotenv/environment boundaries and parser differential tests (ENV) | Input and expansion budgets implemented. Differential parser checks pending. |
 | P10 | Full re-audit, adversarial tests, source/dependency budgets, compatibility, no unresolved blocking findings | Pending |
 | P11 | Comparative benchmarks, persistent-worker/resource and downstream representative workload qualification | Pending |
@@ -106,7 +107,7 @@ Apply all 13 families CORE/FLOW/PERF/COMPAT/TYPE/STRUCT/REQUEST/MEM/SEC/DATA/OBS
 
 ## 5. Complete candidate inventory
 
-All 83 previous feature/audit candidates are preserved, plus 20 optimization targets. These are not 83 verified missing features. P0 = safety/correctness; P1 = practical core; P2 = optional advanced feature requiring value/complexity evidence; Audit = determine priority from actual findings. Validate against pinned/current source and PHPForge before implementing. Disposition per ID: implemented, already covered with evidence, consolidated under canonical ID, existing/native primitive sufficient with documentation, or explicitly approved exclusion with rationale. Do not silently drop entries. Related lazy/eager operations must share semantic decisions and avoid unnecessary duplication.
+Retain the 83 feature and audit candidates and 20 optimization targets for review. P0 tracks safety and correctness, P1 tracks practical candidates, P2 tracks advanced candidates, and Audit requires source evidence. Treat the inventory as a review list. Close an item against existing APIs, native PHP, documentation or a shared implementation wherever those meet the need. Record evidence for required changes and defer optional new APIs that add code without a distinct contract or demonstrated benefit. Keep related lazy and eager semantics consistent.
 
 ### Lazy streaming and replay (P04)
 
@@ -116,13 +117,13 @@ All 83 previous feature/audit candidates are preserved, plus 20 optimization tar
 | LAZ02 | P0 | Bounded opt-in replay and memoization | Implemented as `fromReplayable()`. Limits count yielded entries and replay the terminal overflow. |
 | LAZ03 | P0 | Early termination and resource release audit | Focused coverage for source release, suspended replay, and retained caller-owned cursors. |
 | LAZ04 | P0 | Duplicate iterable-key semantics | Optional strict chunk collision checks. Preserve existing overwrite and distinct-key semantics. |
-| LAZ05 | P1 | Lazy flatten and flatMap | Pending |
-| LAZ06 | P1 | Lazy skip, skipWhile and takeWhile | Pending |
+| LAZ05 | P1 | Lazy flatten and flatMap | Use a generator and `yield from` with `fromFactory()` where callers own the inner source. Revisit a public method if a host-bound use case needs it. |
+| LAZ06 | P1 | Lazy skip, skipWhile and takeWhile | Use `takeUntil()` for take-while and generator traversal for prefixes. Keep a single implementation of source modes. |
 | LAZ07 | P1 | Lazy unique with explicit memory contract | Pending |
 | LAZ08 | P1 | Lazy concatenation and zip | Pending |
-| LAZ09 | P1 | Streaming reduce and each | Pending |
-| LAZ10 | P1 | Streaming first, find, any and every | Pending |
-| LAZ11 | P1 | Streaming count, sum, min, max and average | Pending |
+| LAZ09 | P1 | Streaming reduce and each | Native `foreach` over the collection covers callbacks and accumulators. |
+| LAZ10 | P1 | Streaming first, find, any and every | Use `take(1)`, `filterLazy()` or a short-circuiting `foreach` to preserve key and null semantics. |
+| LAZ11 | P1 | Streaming count, sum, min, max and average | Native `iterator_count()` covers yield count. Compare required numeric semantics before adding aggregation APIs. |
 | LAZ12 | P1 | Sliding windows and conditional chunking | Pending |
 | LAZ13 | P2 | Lazy grouping of consecutive values | Pending |
 | LAZ14 | P1 | Lazy key transformation and reindexing | Pending |
@@ -145,16 +146,16 @@ All 83 previous feature/audit candidates are preserved, plus 20 optimization tar
 | ARR10 | P1 | Efficient top-K and bottom-K selection | Pending |
 | ARR11 | P2 | Streaming variance and standard deviation | Pending |
 | ARR12 | P1 | Efficient bounded sampling | Pending |
-| ARR13 | P0 | Deep structural mutation atomicity audit | Pending |
-| ARR14 | P0 | Set-operation complexity and memory audit | Pending |
+| ARR13 | P0 | Deep structural mutation atomicity audit | Existing `Release532BatchATest.php` covers array reference rollback and the object setter boundary. |
+| ARR14 | P0 | Set-operation complexity and memory audit | Retained the existing lookup thresholds and fallback, with adversarial native-equivalence coverage in the array suites. |
 
 ### Collection architecture (P02/P05)
 
 | ID | Priority | Candidate / acceptance scope | State |
 | --- | --- | --- | --- |
-| COL01 | P0 | Consolidate shared operation implementations | Pending |
+| COL01 | P0 | Consolidate shared operation implementations | Eager array and collection methods use the existing canonical value-set operations directly. |
 | COL02 | P1 | Reduce dynamic method-dispatch overhead | Pending |
-| COL03 | P1 | Explicit mutable versus copied processing contracts | Pending |
+| COL03 | P1 | Explicit mutable versus copied processing contracts | Existing `process()`, `copy()` and `immutableProcess()` cover mutable and copied processing. |
 | COL04 | P1 | Improve generic type inference | Pending |
 | COL05 | P0 | Consistent key-preservation contracts | Pending |
 | COL06 | P0 | Reduce intermediate arrays in chained operations | Pending |
@@ -200,9 +201,9 @@ All 83 previous feature/audit candidates are preserved, plus 20 optimization tar
 
 | ID | Priority | Candidate / acceptance scope | State |
 | --- | --- | --- | --- |
-| DTO01 | P0 | Strict overflow-safe coercion | Pending |
-| DTO02 | P1 | Reusable bounded property metadata | Pending |
-| DTO03 | P1 | Avoid repeated property reflection | Pending |
+| DTO01 | P0 | Strict overflow-safe coercion | `hydrateStrict()` accepts native integers and in-range decimal strings. Legacy hydration retains its coercion contract. |
+| DTO02 | P1 | Reusable bounded property metadata | Reuse per-field reflection within a call. Defer persistent metadata until measured benefit justifies retained state. |
+| DTO03 | P1 | Avoid repeated property reflection | Hydration reuses a single reflection object for visibility, coercion and nested-type checks. |
 | DTO04 | P1 | Constructor-based readonly DTO hydration | Pending |
 | DTO05 | P1 | Union and nullable type handling | Pending |
 | DTO06 | P1 | Backed enum conversion | Pending |
@@ -210,7 +211,7 @@ All 83 previous feature/audit candidates are preserved, plus 20 optimization tar
 | DTO08 | P1 | Required-property validation | Pending |
 | DTO09 | P0 | Allowlisted hydration and export fields | Pending |
 | DTO10 | P0 | Prevent partial mutation on failed hydration where contracted | Pending |
-| DTO11 | P0 | Consistent bounded nested graph handling | Pending |
+| DTO11 | P0 | Consistent bounded nested graph handling | Existing `hydrateNestedGuarded()` and `toArrayDeepGuarded()` cover cycle, depth and node budgets. |
 | DTO12 | P1 | Reuse ArrayShape contracts | Pending |
 
 ### Dotenv and environment handling (P09)
@@ -221,7 +222,7 @@ All 83 previous feature/audit candidates are preserved, plus 20 optimization tar
 | ENV02 | P0 | Maximum expanded-value size | Implemented with a 1 MiB per-value limit before appending replacements. |
 | ENV03 | P0 | Input file and variable-count limits | Implemented for strings, bounded file reads and streamed lines. |
 | ENV04 | P0 | Expansion-amplification resistance | Implemented with an 8 MiB aggregate budget and incremental replacement. |
-| ENV05 | P0 | Environment-source precedence audit | Pending |
+| ENV05 | P0 | Environment-source precedence audit | Dotenv expansion and runtime lookup share `Environment::get()` after checking file-defined and assigned values. |
 | ENV06 | P0 | Sensitive values in diagnostics audit | Pending |
 | ENV07 | P1 | Atomic environment-loading semantics | Existing config load/merge parses first and applies only successful parser output. |
 | ENV08 | P1 | Differential parser tests against Symfony Dotenv and phpdotenv | Pending |
@@ -278,14 +279,15 @@ Use existing GitHub Actions workflow and installed PHPForge tooling. Before each
 | P00-02 | Runwire 5.0 dependency and optional binding qualification | CONFIG-02, COMPAT-01/02/04, OPS-01/02, MEM-09 | Composer updated Runwire alone. Local PHP 8.5.4 Runwire/acceptance selection passed 46 tests and 1,618 assertions. Archived consumers passed without Runwire and with 4.0.1, 4.2 and 5.0. The archive check exposed development artifacts, now excluded. | Local verification passed. Exact 5.0 hosted matrix, soak and matched benchmark pending. | [Draft PR 40](https://github.com/infocyph/ArrayKit/pull/40) |
 | P01-01 onward | Cohesive full audit batches | All applicable 13 families | Reviewed path inventory, findings, contracts, exact-head checks | Pending | — |
 | P04/P06/P09 | Bound lazy data retention, safe path access and dotenv parsing | CORE-01, COMPAT-02/04, MEM-07/09, SEC-01, TYPE-01 | Single-pass cleanup, replay overflow and concurrent cursor tests, array-only path tests, path-cache retention, dotenv depth/size/amplification checks. | Focused regressions passed. Final hosted verification pending. | [Draft PR 40](https://github.com/infocyph/ArrayKit/pull/40) |
+| P02/P08 | Minimize production code and protect exact integer hydration | CORE-01, FLOW-02, STRUCT, COMPAT-02/04, TYPE-01 | Remove forwarding, reuse traversal paths, share environment lookup and reuse reflection. Verify exact integer edge cases and legacy API signatures. | Candidate source is 370,216 bytes. Hosted verification pending. | [Draft PR 40](https://github.com/infocyph/ArrayKit/pull/40) |
 
 Maintain per-ID disposition, phase status, canonical implementation batch, touched paths, source/resource deltas, public contract changes, CI links, failures and risks. Justify not-applicable rules. If an external dependency/running environment prevents qualification, report exact blocker rather than add package, weaken check or claim completion. Reconcile all 83 IDs and 20 OPT targets before readiness. Keep temporary plan until completion and explicit cleanup authorization; Git history retains evidence.
 
 ## 9. Open risks and decisions
 
 - 5.5 is proposed additive target; default replay change, incompatible removals, coercion or mutation semantics may require 6.0. No silent switch; preserve downstream ^5.4 range until explicit decision.
-- Source targets are planning budgets, not implementation predictions. Do not add features merely to fill cap.
+- Keep feature candidates that have sufficient native equivalents out of the production code. Record source growth that is necessary for safety or compatibility.
 - Existing replay retention and executable config ownership are documented contracts; improve explicit safe modes without implying an existing universal guarantee or sandbox.
 - 5.4.0 strict performance certification remains unresolved; baseline and comparative evidence mandatory.
 - Advanced bounded combinatorial/statistical/streaming capabilities must earn implementation cost; retain every candidate disposition even if native operation/documentation suffices.
-- Hosted Runwire 5.0 matrix and worker evidence, followed by matched performance evidence, remain open.
+- Runwire 5.0 on PHP 8.4/8.5/8.6, packaged consumer checks and both 300-second worker soaks passed at PR head `51f414769fe9484a87a5712e2e9bc5aada56b515`. Each soak reported 0.03125 MiB growth. Repeat hosted gates on the final candidate. [Run 51961119547](https://github.com/infocyph/ArrayKit/actions/runs/51961119547).

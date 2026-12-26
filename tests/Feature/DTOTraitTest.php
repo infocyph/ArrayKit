@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Infocyph\ArrayKit\Tests\Feature;
 
+use Infocyph\ArrayKit\DTO\DTO;
 use Infocyph\ArrayKit\Tests\Fixtures\DTOTraitUser;
 use Infocyph\ArrayKit\Tests\Fixtures\TestPersonDto;
 use Infocyph\ArrayKit\Tests\Fixtures\TestVisibilityDto;
+use InvalidArgumentException;
 
 it('can create a DTO from an array', function () {
     $dto = TestPersonDto::create(['name' => 'Alice', 'age' => 30, 'extra' => 'ignored']);
@@ -42,8 +44,46 @@ it('supports hydrate mapping and scalar coercion', function () {
     ]);
 });
 
+it('accepts exact native-range integers during strict DTO hydration', function () {
+    $dto = new TestPersonDto();
+    $dto->hydrateStrict(['years' => (string) PHP_INT_MAX], ['years' => 'age']);
+    expect($dto->age)->toBe(PHP_INT_MAX);
+
+    $dto->hydrateStrict(['age' => (string) PHP_INT_MIN]);
+    expect($dto->age)->toBe(PHP_INT_MIN);
+});
+
+it('rejects lossy integer inputs while preserving the existing coercion contract', function (mixed $input) {
+    $dto = new TestPersonDto();
+    $dto->hydrate(['age' => '3.9'], coerce: true);
+
+    expect(fn() => $dto->hydrateStrict(['age' => $input]))
+        ->toThrow(InvalidArgumentException::class, 'in-range decimal integer')
+        ->and($dto->age)->toBe(3);
+})->with(['3.9', '2e2', (string) PHP_INT_MAX . '0', 3.0, INF, NAN, null]);
+
+it('rejects unknown and hooked fields through strict hydration', function () {
+    $dto = new class extends DTO {
+        public int $hookCalls = 0;
+
+        public ?int $nullable = 1;
+
+        public int $number = 0 {
+            set {
+                $this->hookCalls++;
+                $this->number = $value;
+            }
+        }
+    };
+
+    expect(fn() => $dto->hydrateStrict(['unknown' => 1]))->toThrow(InvalidArgumentException::class)
+        ->and(fn() => $dto->hydrateStrict(['number' => '2']))->toThrow(InvalidArgumentException::class)
+        ->and($dto->hydrateStrict(['nullable' => null])->nullable)->toBeNull()
+        ->and($dto->hookCalls)->toBe(0);
+});
+
 it('supports nested DTO hydration and deep export', function () {
-    $dto = new DTOTraitUser;
+    $dto = new DTOTraitUser();
     $dto->hydrateNested(['address' => ['city' => 'Paris']]);
 
     expect($dto->toArrayDeep())->toBe([

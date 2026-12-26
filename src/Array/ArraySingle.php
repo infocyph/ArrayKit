@@ -109,7 +109,7 @@ class ArraySingle
      */
     public static function containsAll(array $array, array $needles, bool $strict = false): bool
     {
-        return ArraySingleOps::containsAll($array, $needles, $strict);
+        return ArrayValueSetOps::containsAll($array, $needles, $strict);
     }
 
     /**
@@ -122,7 +122,7 @@ class ArraySingle
      */
     public static function containsAny(array $array, array $needles, bool $strict = false): bool
     {
-        return ArraySingleOps::containsAny($array, $needles, $strict);
+        return ArrayValueSetOps::containsAny($array, $needles, $strict);
     }
 
     /**
@@ -154,7 +154,7 @@ class ArraySingle
      */
     public static function diff(array $array, array $values, bool $strict = false): array
     {
-        return ArraySingleOps::diff($array, $values, $strict);
+        return ArrayValueSetOps::diff($array, $values, $strict);
     }
 
     /**
@@ -167,7 +167,7 @@ class ArraySingle
      */
     public static function duplicates(array $array, bool $strict = false): array
     {
-        return ArraySingleOps::duplicates($array, $strict);
+        return ArrayValueSetOps::duplicates($array, $strict);
     }
 
     /**
@@ -238,7 +238,7 @@ class ArraySingle
      */
     public static function intersect(array $array, array $values, bool $strict = false): array
     {
-        return ArraySingleOps::intersect($array, $values, $strict);
+        return ArrayValueSetOps::intersect($array, $values, $strict);
     }
 
     /**
@@ -290,7 +290,7 @@ class ArraySingle
         $hasNumeric = false;
 
         foreach ($array as $value) {
-            $numeric = self::toNumericOrNull($value);
+            $numeric = ArraySingleOps::numericValue($value);
             if ($numeric === null) {
                 continue;
             }
@@ -315,7 +315,7 @@ class ArraySingle
         $hasNumeric = false;
 
         foreach ($array as $value) {
-            $numeric = self::toNumericOrNull($value);
+            $numeric = ArraySingleOps::numericValue($value);
             if ($numeric === null) {
                 continue;
             }
@@ -748,7 +748,7 @@ class ArraySingle
      */
     public static function same(array $left, array $right, bool $strict = false): bool
     {
-        return ArraySingleOps::same($left, $right, $strict);
+        return ArrayValueSetOps::same($left, $right, $strict);
     }
 
     /**
@@ -914,7 +914,7 @@ class ArraySingle
 
         if ($callback === null) {
             foreach ($array as $value) {
-                $numeric = self::toNumericOrNull($value);
+                $numeric = ArraySingleOps::numericValue($value);
                 if ($numeric === null) {
                     continue;
                 }
@@ -926,8 +926,7 @@ class ArraySingle
         }
 
         foreach ($array as $key => $value) {
-            $result = self::invokeValueCallback($callback, $value, $key);
-            $numeric = self::toNumericOrNull($result);
+            $numeric = ArraySingleOps::numericValue($callback($value, $key));
             if ($numeric === null) {
                 continue;
             }
@@ -947,7 +946,10 @@ class ArraySingle
      */
     public static function symmetricDiff(array $left, array $right, bool $strict = false): array
     {
-        return ArraySingleOps::symmetricDiff($left, $right, $strict);
+        return array_values([
+            ...ArrayValueSetOps::diff($left, $right, $strict),
+            ...ArrayValueSetOps::diff($right, $left, $strict),
+        ]);
     }
 
     /**
@@ -964,7 +966,7 @@ class ArraySingle
      */
     public static function unique(array $array, bool $strict = false): array
     {
-        return ArraySingleOps::unique($array, $strict);
+        return ArrayValueSetOps::unique($array, $strict);
     }
 
     /**
@@ -996,11 +998,6 @@ class ArraySingle
         return ArraySingleOps::where($array, $callback);
     }
 
-    private static function invokeValueCallback(callable $callback, mixed $value, int|string $key): mixed
-    {
-        return $callback($value, $key);
-    }
-
     /**
      * @throws \InvalidArgumentException
      */
@@ -1013,10 +1010,5 @@ class ArraySingle
         throw new InvalidArgumentException(
             $operation . ' derived key must be an integer or string; ' . get_debug_type($value) . ' given.',
         );
-    }
-
-    private static function toNumericOrNull(mixed $value): float|int|null
-    {
-        return ArraySingleOps::numericValue($value);
     }
 }

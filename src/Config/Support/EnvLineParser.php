@@ -36,7 +36,6 @@ final class EnvLineParser
         $items = [];
 
         foreach (self::collectLogicalLines($lines) as $number => $line) {
-            $line = rtrim($line, "\r\n");
             $trimmed = trim($line);
             if ($trimmed === '' || str_starts_with($trimmed, '#')) {
                 continue;

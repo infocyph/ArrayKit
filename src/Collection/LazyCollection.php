@@ -41,11 +41,7 @@ final readonly class LazyCollection implements IteratorAggregate
     public static function from(iterable $source): self
     {
         if (is_array($source) && !self::hasReferencedEntries($source)) {
-            return new self(static function (?RunwireLazyBinding $binding) use ($source): array {
-                unset($binding);
-
-                return $source;
-            });
+            return new self(static fn(): array => $source);
         }
 
         return self::fromReplay($source, null);
@@ -63,13 +59,7 @@ final readonly class LazyCollection implements IteratorAggregate
      */
     public static function fromFactory(\Closure $factory): self
     {
-        return new self(
-            static function (?RunwireLazyBinding $binding) use ($factory): iterable {
-                unset($binding);
-
-                return $factory();
-            },
-        );
+        return new self(static fn(): iterable => $factory());
     }
 
     /**
@@ -247,15 +237,7 @@ final readonly class LazyCollection implements IteratorAggregate
         }
 
         if ($limit === 0) {
-            return new self(
-                static function (?RunwireLazyBinding $binding): array {
-                    unset($binding);
-
-                    return [];
-                },
-                $this->runwire,
-                true,
-            );
+            return new self(static fn(): array => [], $this->runwire, true);
         }
 
         return new self(
@@ -346,8 +328,6 @@ final readonly class LazyCollection implements IteratorAggregate
     }
 
     /**
-     * Normalize traversable input without forcing eager materialization.
-     *
      * @param Traversable<array-key, mixed> $source
      * @return self<array-key, mixed>
      */

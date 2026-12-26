@@ -118,7 +118,7 @@ trait DotNotationPublicApiTrait
             return;
         }
 
-        self::forgetBySegments($target, self::splitPath((string) $keys));
+        self::forgetBySegments($target, DotNotationPathOps::splitPath((string) $keys));
     }
 
     /**
@@ -226,7 +226,7 @@ trait DotNotationPublicApiTrait
             if (self::isDirectKey($resolvedKey) && ArraySingle::exists($array, $resolvedKey)) {
                 continue;
             }
-            if (self::segmentExact($array, $resolvedKey, $missing) === $missing) {
+            if (DotNotationPathOps::segmentExact($array, $resolvedKey, $missing) === $missing) {
                 return false;
             }
         }
@@ -254,13 +254,10 @@ trait DotNotationPublicApiTrait
      */
     public static function hasWildcard(string $path): bool
     {
-        foreach (self::splitPath($path) as $segment) {
-            if ($segment === '*' || $segment === '{first}' || $segment === '{last}') {
-                return true;
-            }
-        }
-
-        return false;
+        return array_any(
+            DotNotationPathOps::splitPath($path),
+            static fn(string $segment): bool => $segment === '*' || $segment === '{first}' || $segment === '{last}',
+        );
     }
 
     /**
@@ -290,7 +287,7 @@ trait DotNotationPublicApiTrait
             return self::has($array, $path);
         }
 
-        return DotNotationPathOps::matchesPath($array, self::splitPath($path));
+        return DotNotationPathOps::matchesPath($array, DotNotationPathOps::splitPath($path));
     }
 
     /**

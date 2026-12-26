@@ -27,11 +27,6 @@ class DotNotation
         return false;
     }
 
-    private static function escapePathSegment(string $segment): string
-    {
-        return DotNotationPathOps::escapePathSegment($segment);
-    }
-
     /**
      * @param array<array-key, mixed> $array
      * @param array<array-key, mixed> $result
@@ -39,7 +34,7 @@ class DotNotation
     private static function flattenInto(array $array, string $prepend, array &$result): void
     {
         foreach ($array as $key => $value) {
-            $path = $prepend . self::escapePathSegment((string) $key);
+            $path = $prepend . DotNotationPathOps::escapePathSegment((string) $key);
             if (is_array($value) && $value !== []) {
                 self::flattenInto($value, $path . '.', $result);
 
@@ -76,7 +71,7 @@ class DotNotation
             return;
         }
 
-        $normalized = self::unescapeSegment($segment);
+        $normalized = DotNotationPathOps::unescapeSegment($segment);
         if ($next < $segmentCount) {
             if (ArraySingle::exists($array, $normalized) && is_array($array[$normalized])) {
                 self::forgetBySegments($array[$normalized], $segments, $next);
@@ -140,7 +135,7 @@ class DotNotation
         $missing = self::missing();
         $resolved = DotNotationPathOps::traverseGet(
             $target,
-            self::splitPath((string) $key),
+            DotNotationPathOps::splitPath((string) $key),
             $default,
             $missing,
             static fn(mixed $value): mixed => self::value($value),
@@ -259,10 +254,10 @@ class DotNotation
 
         $missing = self::missing();
         $resolved = ($maxDepth === null || $maxNodes === null)
-            ? self::traverseGet($target, self::splitPath($keyPath), $default, $missing)
+            ? self::traverseGet($target, DotNotationPathOps::splitPath($keyPath), $default, $missing)
             : self::traverseGetWithLimits(
                 $target,
-                self::splitPath($keyPath),
+                DotNotationPathOps::splitPath($keyPath),
                 $default,
                 $missing,
                 $maxDepth,
@@ -274,14 +269,6 @@ class DotNotation
     }
 
     /**
-     * Retrieve a value from an array using an exact key path.
-     */
-    private static function segmentExact(mixed $array, string $path, mixed $default): mixed
-    {
-        return DotNotationPathOps::segmentExact($array, $path, $default);
-    }
-
-    /**
      * Sets a value in the target array/object using dot notation.
      *
      * @param array<array-key, mixed> $target
@@ -289,7 +276,7 @@ class DotNotation
      */
     private static function setValue(array &$target, string $key, mixed $value, bool $overwrite): void
     {
-        $segments = self::splitPath($key);
+        $segments = DotNotationPathOps::splitPath($key);
         $segment = $segments[0];
 
         if ($segment === '*') {
@@ -316,7 +303,7 @@ class DotNotation
         mixed $value,
         bool $overwrite,
     ): void {
-        $segment = self::unescapeSegment($segment);
+        $segment = DotNotationPathOps::unescapeSegment($segment);
 
         if ($position < count($segments)) {
             if (!ArraySingle::exists($target, $segment)) {
@@ -367,35 +354,9 @@ class DotNotation
             self::setValueArray($target, $segment, $segments, $next, $value, $overwrite);
         } elseif (is_object($target)) {
             self::setValueObject($target, $segment, $segments, $next, $value, $overwrite);
-        } else {
-            self::setValueFallback($target, $segment, $segments, $next, $value, $overwrite);
-        }
-    }
-
-    /**
-     * Sets a value in a target that is not an array or object.
-     *
-     * @param array<int, string> $segments
-     * @throws \InvalidArgumentException
-     */
-    private static function setValueFallback(
-        mixed &$target,
-        string $segment,
-        array $segments,
-        int $position,
-        mixed $value,
-        bool $overwrite,
-    ): void {
-        if (!$overwrite) {
-            return;
-        }
-
-        $segment = self::unescapeSegment($segment);
-        $target = [];
-        if ($position < count($segments)) {
-            self::setValueBySegments($target[$segment], $segments, $position, $value, $overwrite);
-        } else {
-            $target[$segment] = $value;
+        } elseif ($overwrite) {
+            $target = [];
+            self::setValueArray($target, $segment, $segments, $next, $value, $overwrite);
         }
     }
 
@@ -413,7 +374,7 @@ class DotNotation
         mixed $value,
         bool $overwrite,
     ): void {
-        $segment = self::unescapeSegment($segment);
+        $segment = DotNotationPathOps::unescapeSegment($segment);
         $propertyExists = self::hasWritableObjectProperty($target, $segment);
 
         if ($position < count($segments)) {
@@ -431,16 +392,6 @@ class DotNotation
                 $target->{$segment} = $value;
             }
         }
-    }
-
-    /**
-     * Parse a dot path into escaped segments and cache compiled segments.
-     *
-     * @return array<int, string>
-     */
-    private static function splitPath(string $path): array
-    {
-        return DotNotationPathOps::splitPath($path);
     }
 
     /**
@@ -487,14 +438,6 @@ class DotNotation
             1,
             $visitedNodes,
         );
-    }
-
-    /**
-     * Convert escaped segment markers into literal key text.
-     */
-    private static function unescapeSegment(string $segment): string
-    {
-        return DotNotationPathOps::unescapeSegment($segment);
     }
 
     /**

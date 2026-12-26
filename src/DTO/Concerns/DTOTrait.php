@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Infocyph\ArrayKit\DTO\Concerns;
 
 use Infocyph\ArrayKit\DTO\DTOGraphGuard;
+use InvalidArgumentException;
 use ReflectionNamedType;
 use ReflectionObject;
 use ReflectionProperty;
@@ -48,8 +49,8 @@ trait DTOTrait
     public function hydrate(array $values, array $mapping = [], bool $coerce = false): static
     {
         foreach ($values as $key => $value) {
-            $property = is_string($key) && isset($mapping[$key]) ? $mapping[$key] : $key;
-            if (!is_string($property) || !$this->isHydratableProperty($property)) {
+            $property = $this->hydratableProperty($key, $mapping);
+            if ($property === null) {
                 continue;
             }
 
@@ -68,8 +69,8 @@ trait DTOTrait
     public function hydrateNested(array $values, array $mapping = [], bool $coerce = false): static
     {
         foreach ($values as $key => $value) {
-            $property = is_string($key) && isset($mapping[$key]) ? $mapping[$key] : $key;
-            if (!is_string($property) || !$this->isHydratableProperty($property)) {
+            $property = $this->hydratableProperty($key, $mapping);
+            if ($property === null) {
                 continue;
             }
 
@@ -99,6 +100,33 @@ trait DTOTrait
         DTOGraphGuard::assertWithinLimits($values, $maxDepth, $maxNodes);
 
         return $this->hydrateNested($values, $mapping, $coerce);
+    }
+
+    /**
+     * Hydrate declared public writable properties and accept exact decimal strings for integer fields.
+     *
+     * @param array<array-key, mixed> $values
+     * @param array<string, string> $mapping
+     * @throws \InvalidArgumentException
+     * @throws \TypeError
+     */
+    public function hydrateStrict(array $values, array $mapping = []): static
+    {
+        foreach ($values as $key => $value) {
+            $property = $this->hydratableProperty($key, $mapping);
+            if ($property === null || !$property->isDefault() || $property->isReadOnly() || $property->hasHooks()) {
+                throw new InvalidArgumentException('Strict hydration requires a declared public writable property without hooks.');
+            }
+
+            $type = $property->getType();
+            if ($type instanceof ReflectionNamedType && $type->getName() === 'int') {
+                $value = self::exactInteger($value, $type->allowsNull());
+            }
+
+            $this->{$property->getName()} = $value;
+        }
+
+        return $this;
     }
 
     /**
@@ -155,29 +183,33 @@ trait DTOTrait
         return DTOGraphGuard::export($this, $maxDepth, $maxNodes);
     }
 
-    private function assignProperty(string $property, mixed $value, bool $coerce): void
+    /** @throws \InvalidArgumentException */
+    private static function exactInteger(mixed $value, bool $nullable): ?int
     {
-        if (!$coerce) {
-            $this->{$property} = $value;
-
-            return;
+        if (is_int($value) || ($nullable && $value === null)) {
+            return $value;
         }
 
-        $reflection = new ReflectionProperty($this, $property);
-        $type = $reflection->getType();
-        if ($value === null && $type?->allowsNull()) {
-            $this->{$property} = null;
-
-            return;
+        if (is_string($value) && preg_match('/^[+-]?(?:0|[1-9][0-9]*)$/D', $value) === 1) {
+            $integer = filter_var($value, FILTER_VALIDATE_INT);
+            if (is_int($integer)) {
+                return $integer;
+            }
         }
 
-        if (!$type instanceof ReflectionNamedType || $type->isBuiltin() === false) {
-            $this->{$property} = $value;
+        throw new InvalidArgumentException('Strict integer hydration requires an in-range decimal integer.');
+    }
 
-            return;
+    private function assignProperty(ReflectionProperty $property, mixed $value, bool $coerce): void
+    {
+        if ($coerce) {
+            $type = $property->getType();
+            if ($type instanceof ReflectionNamedType && $type->isBuiltin() && !($value === null && $type->allowsNull())) {
+                $value = $this->coerceBuiltinValue($value, $type->getName());
+            }
         }
 
-        $this->{$property} = $this->coerceBuiltinValue($value, $type->getName());
+        $this->{$property->getName()} = $value;
     }
 
     private function coerceBuiltinValue(mixed $value, string $type): mixed
@@ -215,25 +247,26 @@ trait DTOTrait
         return $value;
     }
 
-    private function isHydratableProperty(string $property): bool
+    /** @param array<string, string> $mapping */
+    private function hydratableProperty(int|string $key, array $mapping): ?ReflectionProperty
     {
-        if (!property_exists($this, $property)) {
-            return false;
+        $name = is_string($key) ? ($mapping[$key] ?? $key) : $key;
+        if (!is_string($name) || !property_exists($this, $name)) {
+            return null;
         }
 
-        $reflection = new ReflectionProperty($this, $property);
+        $property = new ReflectionProperty($this, $name);
 
-        return $reflection->isPublic() && !$reflection->isStatic();
+        return $property->isPublic() && !$property->isStatic() ? $property : null;
     }
 
-    private function resolveNestedValue(string $property, mixed $value): mixed
+    private function resolveNestedValue(ReflectionProperty $property, mixed $value): mixed
     {
         if (!is_array($value)) {
             return $value;
         }
 
-        $reflection = new ReflectionProperty($this, $property);
-        $type = $reflection->getType();
+        $type = $property->getType();
         if (!$type instanceof ReflectionNamedType || $type->isBuiltin()) {
             return $value;
         }
