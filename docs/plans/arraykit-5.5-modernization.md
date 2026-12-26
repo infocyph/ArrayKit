@@ -25,7 +25,7 @@ Keep ArrayKit a small, secure, standalone PHP data and configuration toolkit. Pr
 | Main commit | 77e3223fb496d1f1f00c0b61e95ed14e47869efc |
 | Published release | 5.4.0 |
 | Production source | 368,344 bytes; 38 PHP files |
-| 5.5 candidate source | 370,217 bytes across 39 PHP files. The consolidation removed about 3.7 KB from the earlier candidate. The candidate adds 1,873 bytes to 5.4.0. |
+| 5.5 candidate source | 370,724 bytes across 39 PHP files. The consolidation removed about 3.2 KB from the earlier candidate. The candidate adds 2,380 bytes to 5.4.0. |
 | Tracked file contents | 906,964 bytes |
 | Array/dot subsystem | 176,025 bytes |
 | Config/environment subsystem | 100,376 bytes |
@@ -72,7 +72,7 @@ Phase IDs P00–P12 differ from priority P0/P1/P2. Fix confirmed safety findings
 | P05 | Practical array/collection operations (ARR/COL); reuse eager/lazy primitives with matching semantics | Pending |
 | P06 | Compiled/bounded dot paths, guarded traversal and mutation (DOT) | Path cache retention bounded and array-only reads available. Compiled public paths and bounded mutations open. |
 | P07 | ArrayShape/config structure, merge, cache and immutable runtime contracts (CFG) | Pending |
-| P08 | DTO coercion, metadata, readonly construction and graph safety (DTO) | Strict integer hydration and local reflection reuse implemented. Existing guarded graph APIs remain available. |
+| P08 | DTO coercion, metadata, readonly construction and graph safety (DTO) | Strict integer hydration reuses native assignment through the existing helper. Existing guarded graph APIs remain available. |
 | P09 | Dotenv/environment boundaries and parser differential tests (ENV) | Input and expansion budgets implemented. Differential parser checks pending. |
 | P10 | Full re-audit, adversarial tests, source/dependency budgets, compatibility, no unresolved blocking findings | Pending |
 | P11 | Comparative benchmarks, persistent-worker/resource and downstream representative workload qualification | Pending |
@@ -202,8 +202,8 @@ Retain the 83 feature and audit candidates and 20 optimization targets for revie
 | ID | Priority | Candidate / acceptance scope | State |
 | --- | --- | --- | --- |
 | DTO01 | P0 | Strict overflow-safe coercion | `hydrateStrict()` accepts native integers and in-range decimal strings. Legacy hydration retains its coercion contract. |
-| DTO02 | P1 | Reusable bounded property metadata | Reuse per-field reflection within a call. Defer persistent metadata until measured benefit justifies retained state. |
-| DTO03 | P1 | Avoid repeated property reflection | Hydration reuses a single reflection object for visibility, coercion and nested-type checks. |
+| DTO02 | P1 | Reusable bounded property metadata | Existing caller-local reflection covers the strict path. Defer persistent metadata until measured benefit justifies it. |
+| DTO03 | P1 | Avoid repeated property reflection | Retain the existing coercive/nested path pending measured reflection overhead. `hydrateStrict()` checks property metadata once before assignment. |
 | DTO04 | P1 | Constructor-based readonly DTO hydration | Pending |
 | DTO05 | P1 | Union and nullable type handling | Pending |
 | DTO06 | P1 | Backed enum conversion | Pending |
@@ -279,7 +279,7 @@ Use existing GitHub Actions workflow and installed PHPForge tooling. Before each
 | P00-02 | Runwire 5.0 dependency and optional binding qualification | CONFIG-02, COMPAT-01/02/04, OPS-01/02, MEM-09 | Composer updated Runwire alone. Local PHP 8.5.4 Runwire/acceptance selection passed 46 tests and 1,618 assertions. Archived consumers passed without Runwire and with 4.0.1, 4.2 and 5.0. The archive check exposed development artifacts, now excluded. | Local verification passed. Exact 5.0 hosted matrix, soak and matched benchmark pending. | [Draft PR 40](https://github.com/infocyph/ArrayKit/pull/40) |
 | P01-01 onward | Cohesive full audit batches | All applicable 13 families | Reviewed path inventory, findings, contracts, exact-head checks | Pending | — |
 | P04/P06/P09 | Bound lazy data retention, safe path access and dotenv parsing | CORE-01, COMPAT-02/04, MEM-07/09, SEC-01, TYPE-01 | Single-pass cleanup, replay overflow and concurrent cursor tests, array-only path tests, path-cache retention, dotenv depth/size/amplification checks. | Focused regressions passed. Final hosted verification pending. | [Draft PR 40](https://github.com/infocyph/ArrayKit/pull/40) |
-| P02/P08 | Minimize production code and protect exact integer hydration | CORE-01, FLOW-02, STRUCT, COMPAT-02/04, TYPE-01 | Remove forwarding, reuse traversal paths, share environment lookup and reuse reflection. Verify exact integer edge cases and legacy API signatures. | Local PHPForge gate passed. Hosted verification pending. | [Draft PR 40](https://github.com/infocyph/ArrayKit/pull/40) |
+| P02/P08 | Minimize production code and protect exact integer hydration | CORE-01, FLOW-02, STRUCT, COMPAT-02/04, TYPE-01 | Remove forwarding, reuse traversal paths, share environment lookup and delegate strict writes to the existing DTO assignment helper. Verify exact integer edge cases and legacy API signatures. | Focused verification passed. Hosted verification pending. | [Draft PR 40](https://github.com/infocyph/ArrayKit/pull/40) |
 
 Maintain per-ID disposition, phase status, canonical implementation batch, touched paths, source/resource deltas, public contract changes, CI links, failures and risks. Justify not-applicable rules. If an external dependency/running environment prevents qualification, report exact blocker rather than add package, weaken check or claim completion. Reconcile all 83 IDs and 20 OPT targets before readiness. Keep temporary plan until completion and explicit cleanup authorization; Git history retains evidence.
 

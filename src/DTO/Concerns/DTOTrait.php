@@ -49,8 +49,8 @@ trait DTOTrait
     public function hydrate(array $values, array $mapping = [], bool $coerce = false): static
     {
         foreach ($values as $key => $value) {
-            $property = $this->hydratableProperty($key, $mapping);
-            if ($property === null) {
+            $property = is_string($key) && isset($mapping[$key]) ? $mapping[$key] : $key;
+            if (!is_string($property) || !$this->isHydratableProperty($property)) {
                 continue;
             }
 
@@ -69,8 +69,8 @@ trait DTOTrait
     public function hydrateNested(array $values, array $mapping = [], bool $coerce = false): static
     {
         foreach ($values as $key => $value) {
-            $property = $this->hydratableProperty($key, $mapping);
-            if ($property === null) {
+            $property = is_string($key) && isset($mapping[$key]) ? $mapping[$key] : $key;
+            if (!is_string($property) || !$this->isHydratableProperty($property)) {
                 continue;
             }
 
@@ -112,18 +112,24 @@ trait DTOTrait
      */
     public function hydrateStrict(array $values, array $mapping = []): static
     {
-        foreach ($values as $key => $value) {
-            $property = $this->hydratableProperty($key, $mapping);
-            if ($property === null || !$property->isDefault() || $property->isReadOnly() || $property->hasHooks()) {
+        foreach (array_keys($values) as $key) {
+            $name = is_string($key) ? ($mapping[$key] ?? $key) : '';
+            $property = property_exists($this, $name) ? new ReflectionProperty($this, $name) : null;
+            if (
+                $property === null || !$property->isPublic() || $property->isStatic()
+                || !$property->isDefault() || $property->isReadOnly() || $property->hasHooks()
+            ) {
                 throw new InvalidArgumentException('Strict hydration requires a declared public writable property without hooks.');
             }
 
             $type = $property->getType();
-            if ($type instanceof ReflectionNamedType && $type->getName() === 'int') {
-                $value = self::exactInteger($value, $type->allowsNull());
-            }
-
-            $this->{$property->getName()} = $value;
+            $this->assignProperty(
+                $name,
+                $type instanceof ReflectionNamedType && $type->getName() === 'int'
+                    ? self::exactInteger($values[$key], $type->allowsNull())
+                    : $values[$key],
+                false,
+            );
         }
 
         return $this;
@@ -200,16 +206,29 @@ trait DTOTrait
         throw new InvalidArgumentException('Strict integer hydration requires an in-range decimal integer.');
     }
 
-    private function assignProperty(ReflectionProperty $property, mixed $value, bool $coerce): void
+    private function assignProperty(string $property, mixed $value, bool $coerce): void
     {
-        if ($coerce) {
-            $type = $property->getType();
-            if ($type instanceof ReflectionNamedType && $type->isBuiltin() && !($value === null && $type->allowsNull())) {
-                $value = $this->coerceBuiltinValue($value, $type->getName());
-            }
+        if (!$coerce) {
+            $this->{$property} = $value;
+
+            return;
         }
 
-        $this->{$property->getName()} = $value;
+        $reflection = new ReflectionProperty($this, $property);
+        $type = $reflection->getType();
+        if ($value === null && $type?->allowsNull()) {
+            $this->{$property} = null;
+
+            return;
+        }
+
+        if (!$type instanceof ReflectionNamedType || $type->isBuiltin() === false) {
+            $this->{$property} = $value;
+
+            return;
+        }
+
+        $this->{$property} = $this->coerceBuiltinValue($value, $type->getName());
     }
 
     private function coerceBuiltinValue(mixed $value, string $type): mixed
@@ -247,26 +266,25 @@ trait DTOTrait
         return $value;
     }
 
-    /** @param array<string, string> $mapping */
-    private function hydratableProperty(int|string $key, array $mapping): ?ReflectionProperty
+    private function isHydratableProperty(string $property): bool
     {
-        $name = is_string($key) ? ($mapping[$key] ?? $key) : $key;
-        if (!is_string($name) || !property_exists($this, $name)) {
-            return null;
+        if (!property_exists($this, $property)) {
+            return false;
         }
 
-        $property = new ReflectionProperty($this, $name);
+        $reflection = new ReflectionProperty($this, $property);
 
-        return $property->isPublic() && !$property->isStatic() ? $property : null;
+        return $reflection->isPublic() && !$reflection->isStatic();
     }
 
-    private function resolveNestedValue(ReflectionProperty $property, mixed $value): mixed
+    private function resolveNestedValue(string $property, mixed $value): mixed
     {
         if (!is_array($value)) {
             return $value;
         }
 
-        $type = $property->getType();
+        $reflection = new ReflectionProperty($this, $property);
+        $type = $reflection->getType();
         if (!$type instanceof ReflectionNamedType || $type->isBuiltin()) {
             return $value;
         }
