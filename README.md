@@ -88,12 +88,12 @@ configuration or object models.
 
 ## Requirements
 
-* **PHP 8.4** or higher (CI matrix: PHP 8.4, 8.5 and 8.6)
+* **PHP `^8.4`** (CI matrix: PHP 8.4, 8.5 and 8.6)
 * **ext-filter**, **ext-hash** and **ext-tokenizer**
 
 `ext-intl` is optional; it is required for locale-aware sorting outside the C/POSIX collation locale.
 
-Runwire is optional. The 5.4 release line targets `infocyph/runwire` `^4.0.1`, with exact 4.0.1 integration tested on PHP 8.4, 8.5 and 8.6. Ordinary ArrayKit installation has no Runwire runtime dependency.
+Runwire is optional. ArrayKit 5.5 targets `infocyph/runwire:^5.0` for integration development. Applications can use ordinary ArrayKit without Runwire. See the [upgrade notes](docs/migration.rst) for hosts using the optional binding.
 
 
 ## Installation

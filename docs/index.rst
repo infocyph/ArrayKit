@@ -35,3 +35,9 @@ Contents
 
 The feature pages above are guide-style usage docs.
 Use ``Usage Reference`` for task routing and the exact API signature appendix.
+
+.. toctree::
+    :caption: Development
+    :maxdepth: 1
+
+    plans/arraykit-5.5-modernization

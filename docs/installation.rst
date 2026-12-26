@@ -12,7 +12,7 @@ Requirements
 
 ArrayKit has the following requirements:
 
-* **PHP 8.4+** (CI matrix: PHP 8.4, 8.5 and 8.6)
+* **PHP ``^8.4``** (CI matrix: PHP 8.4, 8.5 and 8.6)
 * **ext-filter**, **ext-hash** (strict value-set acceleration) and **ext-tokenizer**
 
 For locale-aware sorting outside the C/POSIX collation locale, install the optional
@@ -24,16 +24,15 @@ Autoload is PSR-4 based and loads namespaced helper functions from
 Optional Runwire integration
 ----------------------------
 
-ArrayKit 5.4 targets Runwire ``^4.0.1``. The integration matrix tests exact
-Runwire 4.0.1 on PHP 8.4, 8.5 and 8.6. Only applications that bind a Runwire
-runtime to ``LazyCollection`` need to install Runwire explicitly:
+ArrayKit 5.5 targets Runwire ``^5.0`` for integration development. Applications
+that bind a Runwire runtime to ``LazyCollection`` install it explicitly.
 
 .. code-block:: bash
 
-    composer require 'infocyph/runwire:^4.0.1'
+    composer require 'infocyph/runwire:^5.0'
 
-See :doc:`collection` for host-owned runtime and request binding. No runtime
-is created by ArrayKit.
+See :doc:`collection` for host-owned runtime and request binding and
+:doc:`migration` for the 5.5 compatibility policy.
 
 Optional global helpers
 -----------------------

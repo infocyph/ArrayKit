@@ -310,10 +310,10 @@ renewable sources when each traversal can create a fresh iterable.
 Optional Runwire Binding
 ------------------------
 
-Runwire is optional. ArrayKit 5.4 targets Runwire ``^4.0.1``; exact 4.0.1
-is tested on PHP 8.4, 8.5 and 8.6. Ordinary ``LazyCollection`` use does not
-require or load Runwire. When a host already owns a compatible Runwire runtime,
-pass those exact instances to ``withRunwire()``:
+Runwire is optional. ArrayKit 5.5 targets Runwire ``^5.0`` for integration
+development. Ordinary ``LazyCollection`` use works without Runwire. When
+a host already owns a compatible Runwire runtime, pass its existing context
+instances to ``withRunwire()``.
 
 .. code-block:: php
 

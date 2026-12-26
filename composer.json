@@ -14,12 +14,16 @@
     ],
     "authors": [
         {
+            "name": "Infocyph",
+            "email": "infocyph@gmail.com"
+        },
+        {
             "name": "abmmhasan",
             "email": "abmmhasan@gmail.com"
         }
     ],
     "require": {
-        "php": ">=8.4",
+        "php": "^8.4",
         "ext-filter": "*",
         "ext-hash": "*",
         "ext-tokenizer": "*"
@@ -27,11 +31,11 @@
     "require-dev": {
         "ext-intl": "*",
         "infocyph/phpforge": "dev-main@dev",
-        "infocyph/runwire": "^4.0.1"
+        "infocyph/runwire": "^5.0"
     },
     "suggest": {
         "ext-intl": "Required for locale-aware sorting outside the C/POSIX collation locale.",
-        "infocyph/runwire": "Optional LazyCollection cancellation and cooperative-yield integration; integration targets Runwire 4.0.1 or later in the 4.x series."
+        "infocyph/runwire": "Optional host-owned cancellation and cooperative yielding for LazyCollection. Development and CI target Runwire 5.x."
     },
     "minimum-stability": "stable",
     "prefer-stable": true,

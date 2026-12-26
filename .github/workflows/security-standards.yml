@@ -57,7 +57,7 @@ jobs:
 
   runwire-compat:
     if: github.event_name != 'push' || !startsWith(github.ref, 'refs/tags/')
-    name: "Runwire 4.0.1 / PHP ${{ matrix.php }}"
+    name: "Runwire 5.0 / PHP ${{ matrix.php }}"
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -76,8 +76,10 @@ jobs:
           extensions: opcache, intl
           ini-values: opcache.enable_cli=1
           coverage: none
-      - name: Install exact Runwire 4.0.1
-        run: composer require --dev "infocyph/runwire:4.0.1" --no-interaction --prefer-dist --no-progress
+      - name: Install exact Runwire 5.0
+        run: |
+          composer update --with infocyph/runwire:5.0 --no-interaction --prefer-dist --no-progress
+          composer show infocyph/runwire --format=json
       - name: Exercise lazy pipeline and host-owned coroutine lifecycle
         run: >-
           php vendor/bin/pest
@@ -87,7 +89,7 @@ jobs:
           tests/Feature/Release530BatchETest.php
           tests/Feature/Release530ReviewRegressionTest.php
           tests/Feature/Release530BatchFTest.php
-      - name: Exercise persistent worker with Runwire 4.0.1
+      - name: Exercise persistent worker with Runwire 5.0
         if: matrix.php == '8.5'
         run: |
           mkdir -p build
@@ -98,11 +100,11 @@ jobs:
             --max-growth-mb=16 \
             --report=build/runwire-worker-soak.json \
             -- php -d opcache.enable_cli=1 tests/Support/release530-persistent-worker.php
-      - name: Upload Runwire 4.0.1 worker-soak report
+      - name: Upload Runwire 5.0 worker-soak report
         if: always() && matrix.php == '8.5' && hashFiles('build/runwire-worker-soak.json') != ''
         uses: actions/upload-artifact@v7
         with:
-          name: runwire-4.0.1-php-${{ matrix.php }}-worker-soak
+          name: runwire-5.0-php-${{ matrix.php }}-worker-soak
           path: build/runwire-worker-soak.json
           if-no-files-found: error
           retention-days: 61
@@ -126,6 +128,8 @@ jobs:
           coverage: none
       - name: Install acceptance dependencies
         run: composer install --no-interaction --prefer-dist --no-progress
+      - name: Exercise exported package in standalone and Runwire consumers
+        run: bash tests/Support/check-composer-consumers.sh
       - name: Run ArrayKit release acceptance tests
         run: >-
           php vendor/bin/pest
