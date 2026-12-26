@@ -25,7 +25,7 @@ Keep ArrayKit a small, secure, standalone PHP data and configuration toolkit. Pr
 | Main commit | 77e3223fb496d1f1f00c0b61e95ed14e47869efc |
 | Published release | 5.4.0 |
 | Production source | 368,344 bytes; 38 PHP files |
-| 5.5 candidate source | 370,216 bytes across 39 PHP files. The consolidation batch removed 3,709 bytes from the earlier candidate. The candidate adds 1,872 bytes to 5.4.0. |
+| 5.5 candidate source | 370,217 bytes across 39 PHP files. The consolidation removed about 3.7 KB from the earlier candidate. The candidate adds 1,873 bytes to 5.4.0. |
 | Tracked file contents | 906,964 bytes |
 | Array/dot subsystem | 176,025 bytes |
 | Config/environment subsystem | 100,376 bytes |
@@ -279,7 +279,7 @@ Use existing GitHub Actions workflow and installed PHPForge tooling. Before each
 | P00-02 | Runwire 5.0 dependency and optional binding qualification | CONFIG-02, COMPAT-01/02/04, OPS-01/02, MEM-09 | Composer updated Runwire alone. Local PHP 8.5.4 Runwire/acceptance selection passed 46 tests and 1,618 assertions. Archived consumers passed without Runwire and with 4.0.1, 4.2 and 5.0. The archive check exposed development artifacts, now excluded. | Local verification passed. Exact 5.0 hosted matrix, soak and matched benchmark pending. | [Draft PR 40](https://github.com/infocyph/ArrayKit/pull/40) |
 | P01-01 onward | Cohesive full audit batches | All applicable 13 families | Reviewed path inventory, findings, contracts, exact-head checks | Pending | — |
 | P04/P06/P09 | Bound lazy data retention, safe path access and dotenv parsing | CORE-01, COMPAT-02/04, MEM-07/09, SEC-01, TYPE-01 | Single-pass cleanup, replay overflow and concurrent cursor tests, array-only path tests, path-cache retention, dotenv depth/size/amplification checks. | Focused regressions passed. Final hosted verification pending. | [Draft PR 40](https://github.com/infocyph/ArrayKit/pull/40) |
-| P02/P08 | Minimize production code and protect exact integer hydration | CORE-01, FLOW-02, STRUCT, COMPAT-02/04, TYPE-01 | Remove forwarding, reuse traversal paths, share environment lookup and reuse reflection. Verify exact integer edge cases and legacy API signatures. | Candidate source is 370,216 bytes. Hosted verification pending. | [Draft PR 40](https://github.com/infocyph/ArrayKit/pull/40) |
+| P02/P08 | Minimize production code and protect exact integer hydration | CORE-01, FLOW-02, STRUCT, COMPAT-02/04, TYPE-01 | Remove forwarding, reuse traversal paths, share environment lookup and reuse reflection. Verify exact integer edge cases and legacy API signatures. | Local PHPForge gate passed. Hosted verification pending. | [Draft PR 40](https://github.com/infocyph/ArrayKit/pull/40) |
 
 Maintain per-ID disposition, phase status, canonical implementation batch, touched paths, source/resource deltas, public contract changes, CI links, failures and risks. Justify not-applicable rules. If an external dependency/running environment prevents qualification, report exact blocker rather than add package, weaken check or claim completion. Reconcile all 83 IDs and 20 OPT targets before readiness. Keep temporary plan until completion and explicit cleanup authorization; Git history retains evidence.
 

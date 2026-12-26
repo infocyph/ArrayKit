@@ -138,7 +138,7 @@ final readonly class LazyCollection implements IteratorAggregate
     /**
      * Count yielded items toward the limit before storing them in an array.
      *
-     * @return array<TKey|int, TValue>
+     * @return array<array-key, TValue>
      * @throws \Throwable
      */
     public function allBounded(int $maxItems, bool $preserveKeys = true): array
