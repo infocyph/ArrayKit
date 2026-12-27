@@ -170,20 +170,15 @@ function releaseBenchmarkWorkload(array $trials, array $spec, int $concurrency):
         'name' => $spec['name'] . '-c' . $concurrency,
         'type' => 'component',
         'metadata' => [
-            'suite' => 'arraykit-5.3-release',
+            'suite' => 'arraykit-release',
             'dataset' => 'deterministic-v1',
             'operations_per_worker' => $spec['operations'],
             'valid_output_only' => true,
-            'rpm_samples' => $rpms,
             'composer_mode' => 'no-dev-authoritative with optional Runwire 5.0',
-            'rss_peak_mb' => max(array_column($trials, 'rss_peak_mb')),
-            'php_files_loaded' => max(array_column($trials, 'files_loaded')),
-            'php_classes_loaded' => max(array_column($trials, 'classes_loaded')),
-            'cpu_seconds_per_success' => $successful > 0 ? array_sum(array_column($trials, 'cpu_seconds')) / (float) $successful : null,
         ],
         'repetitions' => RELEASE_REPETITIONS,
         'warmup_operations' => $spec['warmup'],
-        'duration_seconds' => array_sum(array_column($trials, 'elapsed_seconds')) / (float) count($trials),
+        'duration_seconds' => 0,
         'concurrency' => $concurrency,
         'result' => [
             'attempted_operations' => $attempted,
@@ -215,6 +210,12 @@ function releaseBenchmarkWorkload(array $trials, array $spec, int $concurrency):
                     : 'unstable',
                 'spread_percent' => max(0.0, $spread),
             ],
+            'elapsed_seconds' => array_sum(array_column($trials, 'elapsed_seconds')) / (float) count($trials),
+            'rpm_samples' => $rpms,
+            'rss_peak_mb' => max(array_column($trials, 'rss_peak_mb')),
+            'php_files_loaded' => max(array_column($trials, 'files_loaded')),
+            'php_classes_loaded' => max(array_column($trials, 'classes_loaded')),
+            'cpu_seconds_per_success' => $successful > 0 ? array_sum(array_column($trials, 'cpu_seconds')) / (float) $successful : null,
         ],
     ];
 }
@@ -286,7 +287,7 @@ function releaseBenchmarkTrial(
             throw new RuntimeException('Release benchmark worker returned invalid JSON.');
         }
 
-        $results[] = releaseValidateWorkerResult($decoded);
+        $results[] = releaseValidateWorkerResult($decoded, $operations);
     }
 
     if ($results === []) {
@@ -343,19 +344,17 @@ function releaseBenchmarkTrial(
  * @return array{attempted:int,successful:int,failed:int,latencies_ms:list<float>,cpu_seconds:float,cpu_percent:float,memory_initial_mb:float,memory_final_mb:float,memory_peak_mb:float,rss_peak_mb:float,files_loaded:int,classes_loaded:int}
  * @throws RuntimeException
  */
-function releaseValidateWorkerResult(array $result): array
+function releaseValidateWorkerResult(array $result, int $expected): array
 {
     $attempted = $result['attempted'] ?? null;
     $successful = $result['successful'] ?? null;
     $failed = $result['failed'] ?? null;
     $rawLatencies = $result['latencies_ms'] ?? null;
-    if (!is_int($attempted) || !is_int($successful) || !is_int($failed)
-        || $attempted < 0 || $successful < 0 || $failed < 0
-        || $attempted !== $successful + $failed
+    if ($attempted !== $expected || $successful !== $expected || $failed !== 0
         || !is_array($rawLatencies) || !array_is_list($rawLatencies)
         || count($rawLatencies) !== $attempted
     ) {
-        throw new RuntimeException('Release benchmark worker returned invalid operation counts or latency samples.');
+        throw new RuntimeException('Release benchmark worker did not complete every operation successfully with a latency sample.');
     }
     $latencies = array_map(releaseMetric(...), $rawLatencies);
 
