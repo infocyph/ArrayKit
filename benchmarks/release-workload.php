@@ -83,7 +83,7 @@ $elapsedSeconds = max((hrtime(true) - $startedAt) / 1_000_000_000, 0.000001);
 $usageAfter = getrusage();
 $cpuSeconds = releaseCpuSeconds($usageAfter) - releaseCpuSeconds($usageBefore);
 $memoryAfter = memory_get_usage(true);
-$rss = is_array($usageAfter) ? ($usageAfter['ru_maxrss'] ?? 0) : 0;
+$rss = is_int($usageAfter['ru_maxrss'] ?? null) ? $usageAfter['ru_maxrss'] : 0;
 
 foreach ($temporaryDirectories as $directory) {
     releaseRemoveDirectory($directory);
@@ -100,7 +100,7 @@ fwrite(STDOUT, json_encode([
     'memory_initial_mb' => $memoryBefore / 1_048_576,
     'memory_final_mb' => $memoryAfter / 1_048_576,
     'memory_peak_mb' => memory_get_peak_usage(true) / 1_048_576,
-    'rss_peak_mb' => is_int($rss) ? $rss / (PHP_OS_FAMILY === 'Darwin' ? 1_048_576 : 1024) : 0.0,
+    'rss_peak_mb' => $rss / (PHP_OS_FAMILY === 'Darwin' ? 1_048_576 : 1024),
     'files_loaded' => count(get_included_files()),
     'classes_loaded' => count(get_declared_classes()),
 ], JSON_THROW_ON_ERROR) . PHP_EOL);

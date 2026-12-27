@@ -356,7 +356,7 @@ trait LazyFileConfigCacheTrait
      */
     private function collectFlatLeaves(string $prefix, array $namespaceData, array &$index, int &$remaining, int $depth): void
     {
-        foreach ($namespaceData as $key => $value) {
+        foreach ($namespaceData as $key => $_) {
             if ($depth < 1 || --$remaining < 0) {
                 throw new UnexpectedValueException('Generated configuration exceeds the index traversal limits.');
             }
@@ -367,14 +367,14 @@ trait LazyFileConfigCacheTrait
 
             $path = $prefix . '.' . $key;
 
-            if (is_array($value)) {
-                $this->collectFlatLeaves($path, $value, $index, $remaining, $depth - 1);
+            if (is_array($namespaceData[$key])) {
+                $this->collectFlatLeaves($path, $namespaceData[$key], $index, $remaining, $depth - 1);
 
                 continue;
             }
 
-            if ($value === null || is_scalar($value)) {
-                $index[$path] = $value;
+            if ($namespaceData[$key] === null || is_scalar($namespaceData[$key])) {
+                $index[$path] = $namespaceData[$key];
             }
         }
     }

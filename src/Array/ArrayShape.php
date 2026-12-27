@@ -26,12 +26,12 @@ final class ArrayShape
         $remainingFields = 4096;
         $fields = self::compileFields($shape, $allowUnknown, 32, $remainingFields);
         $budget = new self();
-        foreach ($defaults as $key => $value) {
+        foreach ($defaults as $key => $_) {
             if (!isset($fields[$key])) {
                 throw new InvalidArgumentException('Shape defaults must refer to declared fields.');
             }
 
-            self::checkField($key, $value, $fields[$key][1], $budget);
+            self::checkField($key, $defaults[$key], $fields[$key][1], $budget);
         }
 
         /** @param array<array-key, mixed> $row */
@@ -133,14 +133,14 @@ final class ArrayShape
 
         $remaining -= count($shape);
         $fields = [];
-        foreach ($shape as $key => $rule) {
+        foreach ($shape as $key => $_) {
             $optional = is_string($key) && str_ends_with($key, '?');
             $name = $optional ? substr($key, 0, -1) : $key;
             if ($name === '' || isset($fields[$name])) {
                 throw new InvalidArgumentException('Shape field names must be nonempty and unique.');
             }
 
-            $fields[$name] = [$optional, self::compileRule($rule, $allowUnknown, $depth, $remaining)];
+            $fields[$name] = [$optional, self::compileRule($shape[$key], $allowUnknown, $depth, $remaining)];
         }
 
         return $fields;
@@ -157,9 +157,9 @@ final class ArrayShape
                 return false;
             }
 
-            foreach ($value as $item) {
+            foreach ($value as $index => $_) {
                 $budget->visit();
-                if (!$check($item, $budget)) {
+                if (!$check($value[$index], $budget)) {
                     return false;
                 }
             }

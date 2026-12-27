@@ -107,11 +107,12 @@ class DotNotation
     }
 
     /**
+     * @param array<int, string>|int|string $key
      * @throws \RuntimeException
      */
     private static function getValueSafe(
         mixed $target,
-        int|string $key,
+        array|int|string $key,
         mixed $default,
         int $maxDepth,
         int $maxNodes,
@@ -119,7 +120,7 @@ class DotNotation
         int &$visitedNodes,
         bool $allowObjects,
     ): mixed {
-        if (self::isDirectKey($key)) {
+        if (!is_array($key) && self::isDirectKey($key)) {
             $visitedNodes++;
             if ($maxNodes > 0 && $visitedNodes > $maxNodes) {
                 self::canResolveSafeKey($visitedNodes, $maxNodes, $throwOnTooDeep);
@@ -135,7 +136,7 @@ class DotNotation
         $missing = self::missing();
         $resolved = DotNotationPathOps::traverseGet(
             $target,
-            DotNotationPathOps::splitPath((string) $key),
+            is_array($key) ? $key : DotNotationPathOps::splitPath((string) $key),
             $default,
             $missing,
             static fn(mixed $value): mixed => self::value($value),

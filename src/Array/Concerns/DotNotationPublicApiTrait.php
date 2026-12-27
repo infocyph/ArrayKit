@@ -61,19 +61,18 @@ trait DotNotationPublicApiTrait
 
         /** @param array<array-key, mixed> $array */
         return static function (array $array, mixed $default = null) use ($segments, $maxNodes): mixed {
-            $missing = self::missing();
-            $result = DotNotationPathOps::traverseGet(
+            $visitedNodes = 0;
+
+            return self::getValueSafe(
                 $array,
                 $segments,
                 $default,
-                $missing,
-                self::value(...),
+                maxDepth: 0,
                 maxNodes: $maxNodes,
                 throwOnTooDeep: true,
+                visitedNodes: $visitedNodes,
                 allowObjects: false,
             );
-
-            return $result === $missing ? self::value($default) : $result;
         };
     }
 
@@ -518,9 +517,9 @@ trait DotNotationPublicApiTrait
         $array = is_array($target) ? $target : [];
         $segment = $segments[$position];
         if ($segment === '*') {
-            foreach ($array as $key => $value) {
+            foreach ($array as $key => $_) {
                 self::checkSafeSetSlot($array, $key, $remaining);
-                self::assertSafeSet($value, $segments, $position + 1, $remaining);
+                self::assertSafeSet($array[$key], $segments, $position + 1, $remaining);
             }
 
             return;
