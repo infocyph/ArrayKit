@@ -37,3 +37,17 @@ optional Runwire consumers, a DBLayer SQLite workload and two 300-second
 worker soaks. The interleaved benchmark compares the candidate with 5.4.0
 and includes an identical-baseline control. See the `PR checks
 <https://github.com/infocyph/ArrayKit/pull/40/checks>`_ for candidate evidence.
+
+The optimized source candidate passed both five-minute worker soaks under
+the 16 MiB RSS growth budget, with 0.051 MiB for release acceptance and
+0.035 MiB for the exact Runwire 5.0 lane. Its identical 5.4.0 controls
+varied by up to 21.8% in successful throughput. The strict 2% regression
+gate requires a stable runner. See the `optimized source run
+<https://github.com/infocyph/ArrayKit/actions/runs/52051120882>`_ for the
+raw results and worker reports.
+
+On a verified stable runner, ``ARRAYKIT_BENCHMARK_STABLE=1 composer
+benchmark:representative`` samples the pinned baseline, control and candidate.
+Use ``composer ic:benchmark:compare`` with ``--stable-environment --max-regression=2``
+to compare the baseline and control in both directions, then compare the
+baseline with the candidate.
