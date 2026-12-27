@@ -224,7 +224,7 @@ Retain the 83 feature and audit candidates and 20 optimization targets for revie
 | DTO09 | P0 | Allowlisted hydration and export fields | Apply a caller-owned key allowlist before hydration, then export named properties explicitly. Document external input and redacted export examples. |
 | DTO10 | P0 | Prevent partial mutation on failed hydration where contracted | Guarded graph validation completes before mutation. For all-or-nothing publication, validate and build a fresh DTO, then replace the application reference. |
 | DTO11 | P0 | Consistent bounded nested graph handling | Existing `hydrateNestedGuarded()` and `toArrayDeepGuarded()` cover cycle, depth and node budgets. |
-| DTO12 | P1 | Reuse ArrayShape contracts | Pending |
+| DTO12 | P1 | Reuse ArrayShape contracts | Apply a compiled shape to the DTO input allowlist before strict hydration or typed construction. The traits guide demonstrates validation, construction and explicit export. |
 
 ### Dotenv and environment handling (P09)
 
