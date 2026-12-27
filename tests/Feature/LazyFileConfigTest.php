@@ -10,14 +10,14 @@ function lazyConfigWriteArrayFile(string $directory, string $name, array $conten
 {
     $export = var_export($contents, true);
     file_put_contents(
-        $directory.DIRECTORY_SEPARATOR.$name.'.php',
+        $directory . DIRECTORY_SEPARATOR . $name . '.php',
         "<?php\n\nreturn {$export};\n",
     );
 }
 
 function lazyConfigDeleteDirectory(string $directory): void
 {
-    if (! is_dir($directory)) {
+    if (!is_dir($directory)) {
         return;
     }
 
@@ -31,7 +31,7 @@ function lazyConfigDeleteDirectory(string $directory): void
             continue;
         }
 
-        $path = $directory.DIRECTORY_SEPARATOR.$entry;
+        $path = $directory . DIRECTORY_SEPARATOR . $entry;
 
         if (is_dir($path)) {
             lazyConfigDeleteDirectory($path);
@@ -61,13 +61,13 @@ function lazyConfigItems(LazyFileConfig $config): array
 
 function lazyConfigActiveCacheDirectory(string $directory): string
 {
-    $pointer = $directory.DIRECTORY_SEPARATOR.'.arraykit-generation';
-    if (! is_file($pointer)) {
+    $pointer = $directory . DIRECTORY_SEPARATOR . '.arraykit-generation';
+    if (!is_file($pointer)) {
         return $directory;
     }
 
     $generation = trim((string) file_get_contents($pointer));
-    $active = $directory.DIRECTORY_SEPARATOR.$generation;
+    $active = $directory . DIRECTORY_SEPARATOR . $generation;
 
     return is_dir($active) ? $active : $directory;
 }
@@ -78,10 +78,10 @@ function lazyConfigActiveCacheDirectory(string $directory): string
 function lazyConfigFlatIndex(string $directory): array
 {
     $path = lazyConfigActiveCacheDirectory($directory)
-        .DIRECTORY_SEPARATOR
-        .'.arraykit-flat.php';
+        . DIRECTORY_SEPARATOR
+        . '.arraykit-flat.php';
 
-    if (! is_file($path)) {
+    if (!is_file($path)) {
         return [];
     }
 
@@ -93,14 +93,14 @@ function lazyConfigFlatIndex(string $directory): array
 
 beforeEach(function () {
     $this->configPath = sys_get_temp_dir()
-        .DIRECTORY_SEPARATOR
-        .'arraykit-lazy-config-'
-        .uniqid('', true);
+        . DIRECTORY_SEPARATOR
+        . 'arraykit-lazy-config-'
+        . uniqid('', true);
 
     $this->cachePath = sys_get_temp_dir()
-        .DIRECTORY_SEPARATOR
-        .'arraykit-lazy-cache-'
-        .uniqid('', true);
+        . DIRECTORY_SEPARATOR
+        . 'arraykit-lazy-cache-'
+        . uniqid('', true);
 
     mkdir($this->configPath, 0777, true);
     mkdir($this->cachePath, 0777, true);
@@ -111,9 +111,23 @@ afterEach(function () {
     lazyConfigDeleteDirectory($this->cachePath);
 });
 
+it('keeps the active generation when an unchanged copied namespace is invalid', function () {
+    lazyConfigWriteArrayFile($this->configPath, 'app', ['version' => 1]);
+    lazyConfigWriteArrayFile($this->configPath, 'db', ['driver' => 'sqlite']);
+    $config = new LazyFileConfig($this->configPath, namespaceCacheDirectory: $this->cachePath);
+    $config->warmNamespaceCache();
+    $pointer = file_get_contents($this->cachePath . '/.arraykit-generation');
+    file_put_contents(lazyConfigActiveCacheDirectory($this->cachePath) . '/db.php', "<?php\nreturn false;\n");
+    lazyConfigWriteArrayFile($this->configPath, 'app', ['version' => 2]);
+
+    expect(fn() => $config->warmNamespaceCache('app'))->toThrow(UnexpectedValueException::class, 'must return an array');
+    expect(file_get_contents($this->cachePath . '/.arraykit-generation'))->toBe($pointer)
+        ->and($config->get('app.version'))->toBe(1);
+});
+
 it('preserves per-match default callbacks through the protected namespace reader', function () {
     lazyConfigWriteArrayFile($this->configPath, 'app', ['rows' => [[], []]]);
-    $config = new class($this->configPath) extends LazyFileConfig {
+    $config = new class ($this->configPath) extends LazyFileConfig {
         /**
          * @throws InvalidArgumentException
          * @throws UnexpectedValueException
@@ -231,7 +245,7 @@ it('throws if full config retrieval is requested without a key', function () {
     $config = new LazyFileConfig($this->configPath);
 
     expect(static fn(): mixed => $config->get())->toThrow(RuntimeException::class)
-        ->and(fn () => $config->all())->toThrow(RuntimeException::class);
+        ->and(fn() => $config->all())->toThrow(RuntimeException::class);
 });
 
 it('returns default for missing namespace file without side effects', function () {
@@ -246,13 +260,13 @@ it('evaluates closure defaults for missing or non-array nested paths', function 
         'db' => 'scalar',
     ]);
 
-    expect($config->get('cache.driver', fn () => 'file'))->toBe('file')
-        ->and($config->get('db.host', fn () => 'fallback-host'))->toBe('fallback-host');
+    expect($config->get('cache.driver', fn() => 'file'))->toBe('file')
+        ->and($config->get('db.host', fn() => 'fallback-host'))->toBe('fallback-host');
 });
 
 it('throws when a namespace file does not return an array', function () {
     file_put_contents(
-        $this->configPath.DIRECTORY_SEPARATOR.'db.php',
+        $this->configPath . DIRECTORY_SEPARATOR . 'db.php',
         "<?php\n\nreturn 'invalid';\n",
     );
 
@@ -263,7 +277,7 @@ it('throws when a namespace file does not return an array', function () {
 
 it('can retry a namespace after its invalid file is corrected', function () {
     file_put_contents(
-        $this->configPath.DIRECTORY_SEPARATOR.'db.php',
+        $this->configPath . DIRECTORY_SEPARATOR . 'db.php',
         "<?php\n\nreturn 'invalid';\n",
     );
 
@@ -279,7 +293,7 @@ it('can retry a namespace after its invalid file is corrected', function () {
 it('throws for invalid preload namespaces', function () {
     $config = new LazyFileConfig($this->configPath);
 
-    expect(fn () => $config->preload('invalid.namespace'))->toThrow(InvalidArgumentException::class);
+    expect(fn() => $config->preload('invalid.namespace'))->toThrow(InvalidArgumentException::class);
 });
 
 it('supports hook-aware lazy get and set variants', function () {
@@ -389,7 +403,7 @@ it('supports namespace cache warmup and fallback retrieval', function () {
     $config = new LazyFileConfig($this->configPath);
     $config->namespaceCache($this->cachePath)->warmNamespaceCache('db');
 
-    unlink($this->configPath.DIRECTORY_SEPARATOR.'db.php');
+    unlink($this->configPath . DIRECTORY_SEPARATOR . 'db.php');
 
     $fresh = new LazyFileConfig($this->configPath, namespaceCacheDirectory: $this->cachePath);
 
@@ -400,15 +414,15 @@ it('supports namespace cache warmup and fallback retrieval', function () {
 
 it('flushes only files owned by the namespace cache', function () {
     lazyConfigWriteArrayFile($this->configPath, 'db', ['host' => 'localhost']);
-    file_put_contents($this->cachePath.DIRECTORY_SEPARATOR.'keep.txt', 'unrelated');
+    file_put_contents($this->cachePath . DIRECTORY_SEPARATOR . 'keep.txt', 'unrelated');
 
     $config = new LazyFileConfig($this->configPath, namespaceCacheDirectory: $this->cachePath);
     $config->warmNamespaceCache('db')->flushNamespaceCache();
 
     $active = lazyConfigActiveCacheDirectory($this->cachePath);
 
-    expect(is_file($this->cachePath.DIRECTORY_SEPARATOR.'keep.txt'))->toBeTrue()
-        ->and(is_file($active.DIRECTORY_SEPARATOR.'db.php'))->toBeFalse()
+    expect(is_file($this->cachePath . DIRECTORY_SEPARATOR . 'keep.txt'))->toBeTrue()
+        ->and(is_file($active . DIRECTORY_SEPARATOR . 'db.php'))->toBeFalse()
         ->and(lazyConfigFlatIndex($this->cachePath))->toBe([]);
 });
 
@@ -418,7 +432,7 @@ it('materializes environment references and closures when warming namespace cach
     $config = new LazyFileConfig($this->configPath, items: [
         'db' => [
             'host' => Environment::ref('ARRAYKIT_LAZY_CACHE_HOST', 'localhost'),
-            'port' => fn (): int => 3306,
+            'port' => fn(): int => 3306,
         ],
     ], namespaceCacheDirectory: $this->cachePath);
 
@@ -501,7 +515,7 @@ for ($index = 0; $index < 20; $index++) {
 }
 PHP;
     $replacements = [
-        '__AUTOLOAD__' => addslashes(dirname(__DIR__, 2).DIRECTORY_SEPARATOR.'vendor'.DIRECTORY_SEPARATOR.'autoload.php'),
+        '__AUTOLOAD__' => addslashes(dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'vendor' . DIRECTORY_SEPARATOR . 'autoload.php'),
         '__CONFIG__' => addslashes($this->configPath),
         '__CACHE__' => addslashes($this->cachePath),
     ];
@@ -518,6 +532,7 @@ PHP;
                 proc_close($process);
             }
         }
+
         throw new RuntimeException('Failed to start cache fixture workers.');
     }
 
@@ -548,8 +563,8 @@ it('can resolve exact scalar paths from the flat index when namespace structure 
     $config = new LazyFileConfig($this->configPath, namespaceCacheDirectory: $this->cachePath);
     $config->warmNamespaceCache('db');
 
-    unlink($this->configPath.DIRECTORY_SEPARATOR.'db.php');
-    unlink(lazyConfigActiveCacheDirectory($this->cachePath).DIRECTORY_SEPARATOR.'db.php');
+    unlink($this->configPath . DIRECTORY_SEPARATOR . 'db.php');
+    unlink(lazyConfigActiveCacheDirectory($this->cachePath) . DIRECTORY_SEPARATOR . 'db.php');
 
     $fresh = new LazyFileConfig($this->configPath, namespaceCacheDirectory: $this->cachePath);
 
@@ -561,7 +576,7 @@ it('can resolve exact scalar paths from the flat index when namespace structure 
 
 it('reports a namespace disappearing after resolution without marking it loaded', function () {
     lazyConfigWriteArrayFile($this->configPath, 'app', ['value' => 1]);
-    $config = new class($this->configPath) extends LazyFileConfig {
+    $config = new class ($this->configPath) extends LazyFileConfig {
         #[Override]
         protected function resolveNamespaceFile(string $namespace): ?string
         {

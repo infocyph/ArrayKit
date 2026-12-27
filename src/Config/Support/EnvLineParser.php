@@ -21,7 +21,7 @@ final class EnvLineParser
      * @return array<string, string|null>
      * @throws \UnexpectedValueException
      */
-    public static function parseContents(string $contents): array
+    public static function parseContents(#[\SensitiveParameter] string $contents): array
     {
         return self::parseLines(self::physicalLines($contents));
     }
@@ -31,7 +31,7 @@ final class EnvLineParser
      * @return array<string, string|null>
      * @throws \UnexpectedValueException
      */
-    public static function parseLines(iterable $lines): array
+    public static function parseLines(#[\SensitiveParameter] iterable $lines): array
     {
         $items = [];
 
@@ -64,7 +64,7 @@ final class EnvLineParser
     /**
      * @throws \UnexpectedValueException
      */
-    private static function assertQuotedValueRemainder(string $remainder): void
+    private static function assertQuotedValueRemainder(#[\SensitiveParameter] string $remainder): void
     {
         $remainder = trim($remainder);
         if ($remainder !== '' && !str_starts_with($remainder, '#')) {
@@ -77,7 +77,7 @@ final class EnvLineParser
      * @return \Generator<int, string>
      * @throws \UnexpectedValueException
      */
-    private static function boundedLines(iterable $lines): \Generator
+    private static function boundedLines(#[\SensitiveParameter] iterable $lines): \Generator
     {
         $count = 0;
         foreach ($lines as $number => $line) {
@@ -94,7 +94,7 @@ final class EnvLineParser
      * @return array<int, string>
      * @throws \UnexpectedValueException
      */
-    private static function collectLogicalLines(iterable $lines): array
+    private static function collectLogicalLines(#[\SensitiveParameter] iterable $lines): array
     {
         $logical = [];
         $buffer = null;
@@ -162,7 +162,7 @@ final class EnvLineParser
     /**
      * @throws \UnexpectedValueException
      */
-    private static function parseQuotedValue(string $value, string $quote): string
+    private static function parseQuotedValue(#[\SensitiveParameter] string $value, string $quote): string
     {
         $length = strlen($value);
         $result = '';
@@ -192,7 +192,7 @@ final class EnvLineParser
     /**
      * @throws \UnexpectedValueException
      */
-    private static function parseValue(string $value): string
+    private static function parseValue(#[\SensitiveParameter] string $value): string
     {
         if ($value === '') {
             return '';
@@ -216,7 +216,7 @@ final class EnvLineParser
     }
 
     /** @return \Generator<int, string> */
-    private static function physicalLines(string $contents): \Generator
+    private static function physicalLines(#[\SensitiveParameter] string $contents): \Generator
     {
         $offset = 0;
         $length = strlen($contents);
@@ -251,7 +251,7 @@ final class EnvLineParser
         return false;
     }
 
-    private static function stripInlineComment(string $value): string
+    private static function stripInlineComment(#[\SensitiveParameter] string $value): string
     {
         $length = strlen($value);
         for ($index = 0; $index < $length; $index++) {

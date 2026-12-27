@@ -62,11 +62,15 @@ it('rejects lossy integer inputs while preserving the existing coercion contract
         ->and($dto->age)->toBe(3);
 })->with(['3.9', '2e2', (string) PHP_INT_MAX . '0', 3.0, INF, NAN, null]);
 
-it('rejects unknown and hooked fields through strict hydration', function () {
+it('rejects unknown, hooked and restricted fields through strict hydration', function () {
     $dto = new class extends DTO {
         public int $hookCalls = 0;
 
         public ?int $nullable = 1;
+
+        public private(set) int $restricted = 1;
+
+        public string|int|null $union = null;
 
         public int $number = 0 {
             set {
@@ -78,7 +82,10 @@ it('rejects unknown and hooked fields through strict hydration', function () {
 
     expect(fn() => $dto->hydrateStrict(['unknown' => 1]))->toThrow(InvalidArgumentException::class)
         ->and(fn() => $dto->hydrateStrict(['number' => '2']))->toThrow(InvalidArgumentException::class)
+        ->and(fn() => $dto->hydrateStrict(['restricted' => 2]))->toThrow(InvalidArgumentException::class)
+        ->and($dto->restricted)->toBe(1)
         ->and($dto->hydrateStrict(['nullable' => null])->nullable)->toBeNull()
+        ->and($dto->hydrateStrict(['union' => '2'])->union)->toBe('2')
         ->and($dto->hookCalls)->toBe(0);
 });
 

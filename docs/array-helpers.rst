@@ -248,6 +248,15 @@ ArrayShape Validation
 
 Use ``ArrayShape`` for lightweight shape assertions in row pipelines.
 
+``compile()`` returns a reusable validator for application-owned shapes.
+Rules can be type names, declared classes or interfaces, nullable types such
+as ``?string``, unions such as ``int|string``, lists such as
+``list<int|null>``, or nested field definitions. ``?`` at the end of a field
+name makes it optional. Defaults fill absent top-level fields and preserve
+explicit nulls. Pass ``allowUnknown: false`` to reject extra fields at each
+shape level. The validator bounds the depth of the definition and the number
+of values it examines.
+
 .. code-block:: php
 
     <?php
@@ -401,3 +410,14 @@ Randomized and Reproducible Shuffling
 integer seed instead selects an isolated Xoshiro256StarStar engine for
 reproducible, non-cryptographic shuffles. Do not use seeded output for secrets.
 The exact seeded permutation is not stable across engine changes.
+
+Composing Native Operations
+---------------------------
+
+Use native array operations when their key and equality rules fit. PHP
+``===`` compares arrays by keys, order and value types, including object
+identity. ``ArraySingle::same()`` compares values without regard to order.
+For a positional zip, ``array_map(null, $left, $right)`` pads missing values
+with null. Use ``array_column()`` to extract a column from the result. A loop
+with ``array_key_exists()`` can reject duplicate keys before writing to a map,
+including keys whose previous value was null.

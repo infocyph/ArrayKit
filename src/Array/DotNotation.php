@@ -272,11 +272,12 @@ class DotNotation
      * Sets a value in the target array/object using dot notation.
      *
      * @param array<array-key, mixed> $target
+     * @param array<int, string>|null $segments
      * @throws \InvalidArgumentException
      */
-    private static function setValue(array &$target, string $key, mixed $value, bool $overwrite): void
+    private static function setValue(array &$target, string $key, mixed $value, bool $overwrite, ?array $segments = null): void
     {
-        $segments = DotNotationPathOps::splitPath($key);
+        $segments ??= DotNotationPathOps::splitPath($key);
         $segment = $segments[0];
 
         if ($segment === '*') {

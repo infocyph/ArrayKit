@@ -20,6 +20,12 @@ single-pass, bounded replay and bounded materialization modes in
 decimal string to integer assignment, use ``hydrateStrict()`` as described in
 :doc:`traits-and-helpers`.
 
+Use ``DotNotation::compile()`` for repeated bounded array-only reads and
+``DotNotation::setSafe()`` for guarded writes. Configuration schemas can be
+reused through ``ArrayShape::compile()``. Generated PHP export applies a
+16 MiB output limit and rejects over-budget graphs before publication.
+See :doc:`dot-notation`, :doc:`array-helpers` and :doc:`lazy-config`.
+
 5.4 Upgrade
 -----------
 

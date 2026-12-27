@@ -118,6 +118,7 @@ trait DTOTrait
             if (
                 $property === null || !$property->isPublic() || $property->isStatic()
                 || !$property->isDefault() || $property->isReadOnly() || $property->hasHooks()
+                || $property->isPrivateSet() || $property->isProtectedSet()
             ) {
                 throw new InvalidArgumentException('Strict hydration requires a declared public writable property without hooks.');
             }

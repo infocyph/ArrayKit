@@ -308,6 +308,13 @@ start a traversal and follow the collection's source mode. For one-level
 flattening of caller-managed sources, return a generator that uses
 ``yield from`` inside ``fromFactory()``.
 
+For concatenation, ``yield from`` each source in order. For a positional zip
+that stops at the shortest source, attach its iterators to
+``MultipleIterator(MultipleIterator::MIT_NEED_ALL)``. A generator can
+rekey entries by yielding ``$newKey => $value``. For rolling windows, keep a
+``SplQueue`` capped at the window size. For consecutive groups or
+deduplication, specify both equality and a cap on retained values.
+
 .. code-block:: php
 
     <?php

@@ -109,6 +109,22 @@ it('rejects malformed dotenv entries', function () {
         ->and(fn() => EnvParser::parse('BROKEN=${APP_NAME'))->toThrow(UnexpectedValueException::class);
 });
 
+it('redacts dotenv values from exception arguments when PHP captures them', function () {
+    $previous = ini_get('zend.exception_ignore_args');
+    ini_set('zend.exception_ignore_args', '0');
+
+    try {
+        EnvParser::parse('VALUE="arraykit-secret-marker');
+
+        throw new LogicException('Expected an invalid dotenv entry.');
+    } catch (UnexpectedValueException $error) {
+        expect($error->getMessage())->toBe('Unclosed quoted environment value.')
+            ->and(json_encode($error->getTrace(), JSON_THROW_ON_ERROR))->not->toContain('arraykit-secret-marker');
+    } finally {
+        ini_set('zend.exception_ignore_args', $previous === false ? '1' : $previous);
+    }
+});
+
 it('rejects unsafe bytes from iterable dotenv input', function () {
     expect(fn() => EnvParser::parseLines(["\xEF\xBB\xBFAPP_NAME=ArrayKit"]))
         ->toThrow(UnexpectedValueException::class)

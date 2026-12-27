@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Infocyph\ArrayKit\Array\DotNotation;
+use Infocyph\ArrayKit\ArrayKit;
 
 it('flattens a multi-level array into dot notation', function () {
     $source = ['user' => ['name' => 'Alice', 'roles' => ['admin', 'editor']]];
@@ -12,6 +13,51 @@ it('flattens a multi-level array into dot notation', function () {
         'user.roles.0' => 'admin',
         'user.roles.1' => 'editor',
     ]);
+});
+
+it('compiles reusable array-only paths with literal keys and traversal limits', function () {
+    $read = DotNotation::compile('a\\.b.*.value', maxDepth: 3, maxNodes: 8);
+
+    expect($read(['a.b' => [['value' => null], []]], 'missing'))->toBe([null, 'missing'])
+        ->and($read(['a.b' => [['value' => 5]]]))->toBe([5])
+        ->and(fn(): mixed => $read(['a.b' => array_fill(0, 6, ['value' => 1])]))
+        ->toThrow(RuntimeException::class, 'max node count')
+        ->and(fn() => DotNotation::compile('a.b.c', maxDepth: 2))
+        ->toThrow(InvalidArgumentException::class, 'depth')
+        ->and(fn() => DotNotation::compile(str_repeat('a', 4097)))
+        ->toThrow(InvalidArgumentException::class, '4096 bytes');
+});
+
+it('preflights guarded wildcard writes before mutating arrays', function () {
+    $data = ['rows' => [['value' => 1], ['value' => 2]]];
+
+    expect(function () use (&$data): void {
+        DotNotation::setSafe($data, 'rows.*.value', 8, maxNodes: 4);
+    })
+        ->toThrow(RuntimeException::class, 'max node count')
+        ->and($data)->toBe(['rows' => [['value' => 1], ['value' => 2]]]);
+
+    ArrayKit::dot()->setSafe($data, 'rows.*.value', 8, maxNodes: 5);
+    expect($data)->toBe(['rows' => [['value' => 8], ['value' => 8]]]);
+});
+
+it('rejects guarded writes through objects and aliases before editing earlier matches', function () {
+    $alias = ['value' => 2];
+    $rows = [['value' => 1], &$alias];
+    $object = new \stdClass();
+    $objectRows = [['value' => 1], $object];
+
+    expect(function () use (&$rows): void {
+        DotNotation::setSafe($rows, '*.value', 0);
+    })
+        ->toThrow(RuntimeException::class, 'referenced slots')
+        ->and(function () use (&$objectRows): void {
+            DotNotation::setSafe($objectRows, '*.value', 0);
+        })
+        ->toThrow(RuntimeException::class, 'array branches')
+        ->and($rows[0])->toBe(['value' => 1])
+        ->and($alias)->toBe(['value' => 2])
+        ->and($objectRows[0])->toBe(['value' => 1]);
 });
 
 it('expands a dot-notation array back to nested structure', function () {

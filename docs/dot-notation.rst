@@ -213,6 +213,23 @@ traversing in array-only mode.
     <?php
     $value = DotNotation::getSafe($data, 'users.*.email', 'missing', maxDepth: 8, maxNodes: 50000);
 
+Compile a path when the same array-only lookup is used repeatedly. The reader
+preserves literal escapes and present ``null`` values. It throws when its
+visited-node budget is exceeded.
+
+.. code-block:: php
+
+    $readEmails = DotNotation::compile('users.*.email', maxNodes: 500);
+    $emails = $readEmails($data, 'missing');
+
+``setSafe()`` checks every selected branch before writing. It rejects object
+traversal and referenced slots. Both guarded entry points cap path length at
+4096 bytes and accept an explicit segment depth and node budget.
+
+.. code-block:: php
+
+    DotNotation::setSafe($data, 'users.*.status', 'verified', maxNodes: 500);
+
 Flatten and Expand
 ------------------
 

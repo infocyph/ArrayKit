@@ -50,6 +50,34 @@ trait DotNotationPublicApiTrait
     }
 
     /**
+     * Compile an array-only getter with an explicit traversal budget.
+     *
+     * @return \Closure(array<array-key, mixed>, mixed=): mixed
+     * @throws \InvalidArgumentException
+     */
+    public static function compile(string $path, int $maxDepth = 32, int $maxNodes = 10000): \Closure
+    {
+        $segments = self::boundedPath($path, $maxDepth, $maxNodes);
+
+        /** @param array<array-key, mixed> $array */
+        return static function (array $array, mixed $default = null) use ($segments, $maxNodes): mixed {
+            $missing = self::missing();
+            $result = DotNotationPathOps::traverseGet(
+                $array,
+                $segments,
+                $default,
+                $missing,
+                self::value(...),
+                maxNodes: $maxNodes,
+                throwOnTooDeep: true,
+                allowObjects: false,
+            );
+
+            return $result === $missing ? self::value($default) : $result;
+        };
+    }
+
+    /**
      * @param array<array-key, mixed> $array
      * @return array<array-key, mixed>
      * @throws \InvalidArgumentException
@@ -429,6 +457,26 @@ trait DotNotationPublicApiTrait
     }
 
     /**
+     * Set a bounded path after checking every affected branch for references and object traversal.
+     *
+     * @param array<array-key, mixed> $array
+     * @throws \InvalidArgumentException
+     * @throws \RuntimeException
+     */
+    public static function setSafe(
+        array &$array,
+        string $path,
+        mixed $value,
+        bool $overwrite = true,
+        int $maxDepth = 32,
+        int $maxNodes = 10000,
+    ): void {
+        $segments = self::boundedPath($path, $maxDepth, $maxNodes);
+        self::assertSafeSet($array, $segments, 0, $maxNodes);
+        self::setValue($array, $path, $value, $overwrite, $segments);
+    }
+
+    /**
      * @param array<array-key, mixed> $array
      * @throws \InvalidArgumentException
      */
@@ -451,5 +499,68 @@ trait DotNotationPublicApiTrait
         $callback($array);
 
         return $array;
+    }
+
+    /**
+     * @param array<int, string> $segments
+     * @throws \RuntimeException
+     */
+    private static function assertSafeSet(mixed $target, array $segments, int $position, int &$remaining): void
+    {
+        if ($position === count($segments)) {
+            return;
+        }
+
+        if (is_object($target)) {
+            throw new \RuntimeException('Guarded dot writes require array branches.');
+        }
+
+        $array = is_array($target) ? $target : [];
+        $segment = $segments[$position];
+        if ($segment === '*') {
+            foreach ($array as $key => $value) {
+                self::checkSafeSetSlot($array, $key, $remaining);
+                self::assertSafeSet($value, $segments, $position + 1, $remaining);
+            }
+
+            return;
+        }
+
+        $key = DotNotationPathOps::unescapeSegment($segment);
+        self::checkSafeSetSlot($array, $key, $remaining);
+        self::assertSafeSet($array[$key] ?? null, $segments, $position + 1, $remaining);
+    }
+
+    /**
+     * @return array<int, string>
+     * @throws \InvalidArgumentException
+     */
+    private static function boundedPath(string $path, int $maxDepth, int $maxNodes): array
+    {
+        if ($maxDepth < 1 || $maxDepth > 256 || $maxNodes < 1 || strlen($path) > 4096) {
+            throw new \InvalidArgumentException('Expected a dot path of at most 4096 bytes, depth in 1..256 and a positive node limit.');
+        }
+
+        $segments = DotNotationPathOps::splitPath($path);
+        if (count($segments) > $maxDepth) {
+            throw new \InvalidArgumentException('Dot path exceeds the configured depth.');
+        }
+
+        return $segments;
+    }
+
+    /**
+     * @param array<array-key, mixed> $array
+     * @throws \RuntimeException
+     */
+    private static function checkSafeSetSlot(array $array, int|string $key, int &$remaining): void
+    {
+        if (--$remaining < 0) {
+            throw new \RuntimeException('Guarded dot write exceeded max node count.');
+        }
+
+        if (array_key_exists($key, $array) && \ReflectionReference::fromArrayElement($array, $key) !== null) {
+            throw new \RuntimeException('Guarded dot writes cannot target referenced slots.');
+        }
     }
 }

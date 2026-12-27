@@ -31,11 +31,11 @@ final class EnvValueResolver
     private array $resolving = [];
 
     /** @param array<string, string|null> $items */
-    private function __construct(private readonly array $items) {}
+    private function __construct(#[\SensitiveParameter] private readonly array $items) {}
 
-    public static function protectEscapedDollars(string $value): string
+    public static function protectEscapedDollars(#[\SensitiveParameter] string $value): string
     {
-        return preg_replace_callback('/\\\\+\$/', static function (array $matches): string {
+        return preg_replace_callback('/\\\\+\$/', static function (#[\SensitiveParameter] array $matches): string {
             $backslashes = substr($matches[0], 0, -1);
             if (strlen($backslashes) % 2 === 1) {
                 return substr($backslashes, 0, -1) . self::LITERAL_DOLLAR;
@@ -50,7 +50,7 @@ final class EnvValueResolver
      * @return array<string, string|null>
      * @throws \UnexpectedValueException
      */
-    public static function resolve(array $items): array
+    public static function resolve(#[\SensitiveParameter] array $items): array
     {
         $resolver = new self($items);
         foreach ($items as $name => $_) {
@@ -64,7 +64,7 @@ final class EnvValueResolver
      * @param array<string, string|null> $items
      * @return array<string, string|null>
      */
-    public static function restoreLiteralDollars(array $items): array
+    public static function restoreLiteralDollars(#[\SensitiveParameter] array $items): array
     {
         foreach ($items as $name => $value) {
             if ($value !== null) {
@@ -78,7 +78,7 @@ final class EnvValueResolver
     /**
      * @throws \UnexpectedValueException
      */
-    private static function assertClosedVariableExpansions(string $value): void
+    private static function assertClosedVariableExpansions(#[\SensitiveParameter] string $value): void
     {
         $lastBrace = strrpos($value, '}');
         $offset = $lastBrace === false ? 0 : $lastBrace + 1;
@@ -100,7 +100,7 @@ final class EnvValueResolver
         return null;
     }
 
-    private static function isEscapedAt(string $value, int $index): bool
+    private static function isEscapedAt(#[\SensitiveParameter] string $value, int $index): bool
     {
         $backslashes = 0;
         for ($cursor = $index - 1; $cursor >= 0 && $value[$cursor] === '\\'; $cursor--) {
@@ -111,7 +111,7 @@ final class EnvValueResolver
     }
 
     /** @throws \UnexpectedValueException */
-    private function append(string &$result, string $part): void
+    private function append(#[\SensitiveParameter] string &$result, #[\SensitiveParameter] string $part): void
     {
         $this->consumeBytes(strlen($result), strlen($part));
         $result .= $part;
@@ -121,7 +121,7 @@ final class EnvValueResolver
      * @param array<array-key, array{string, int}> $matches
      * @throws \UnexpectedValueException
      */
-    private function appendMatch(string &$result, array $matches, int $depth): void
+    private function appendMatch(#[\SensitiveParameter] string &$result, #[\SensitiveParameter] array $matches, int $depth): void
     {
         $slashes = $matches['slashes'][0] ?? '';
         if (strlen($slashes) % 2 === 1) {
@@ -197,7 +197,7 @@ final class EnvValueResolver
     }
 
     /** @throws \UnexpectedValueException */
-    private function resolveVariables(string $value, int $depth): string
+    private function resolveVariables(#[\SensitiveParameter] string $value, int $depth): string
     {
         if ($depth > self::MAX_DEPTH) {
             throw new UnexpectedValueException('Environment expansion exceeds 64 nested values.');

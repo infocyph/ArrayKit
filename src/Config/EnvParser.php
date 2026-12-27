@@ -19,7 +19,7 @@ final class EnvParser
      * @return array<string, string|null>
      * @throws \UnexpectedValueException
      */
-    public static function parse(string $contents): array
+    public static function parse(#[\SensitiveParameter] string $contents): array
     {
         self::assertSafeContents($contents, '.env');
 
@@ -51,7 +51,7 @@ final class EnvParser
      * @return array<string, string|null>
      * @throws \UnexpectedValueException
      */
-    public static function parseLines(iterable $lines): array
+    public static function parseLines(#[\SensitiveParameter] iterable $lines): array
     {
         return EnvValueResolver::resolve(EnvLineParser::parseLines(self::safeLines($lines)));
     }
@@ -61,7 +61,7 @@ final class EnvParser
      * @return array<string, string|null>
      * @throws \UnexpectedValueException
      */
-    public static function parseLinesRaw(iterable $lines): array
+    public static function parseLinesRaw(#[\SensitiveParameter] iterable $lines): array
     {
         return EnvValueResolver::restoreLiteralDollars(EnvLineParser::parseLines(self::safeLines($lines)));
     }
@@ -72,7 +72,7 @@ final class EnvParser
      * @return array<string, string|null>
      * @throws \UnexpectedValueException
      */
-    public static function parseRaw(string $contents): array
+    public static function parseRaw(#[\SensitiveParameter] string $contents): array
     {
         self::assertSafeContents($contents, '.env');
 
@@ -90,7 +90,7 @@ final class EnvParser
     /**
      * @throws \UnexpectedValueException
      */
-    private static function assertSafeContents(string $contents, string $path): void
+    private static function assertSafeContents(#[\SensitiveParameter] string $contents, string $path): void
     {
         self::assertInputSize(strlen($contents));
 
@@ -128,7 +128,7 @@ final class EnvParser
      * @return \Generator<int, string>
      * @throws \UnexpectedValueException
      */
-    private static function safeLines(iterable $lines): \Generator
+    private static function safeLines(#[\SensitiveParameter] iterable $lines): \Generator
     {
         $first = true;
         $bytes = 0;
