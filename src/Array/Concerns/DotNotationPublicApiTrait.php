@@ -162,13 +162,13 @@ trait DotNotationPublicApiTrait
             $results = [];
             foreach ($keys as $k) {
                 $resolvedKey = (string) $k;
-                $results[$resolvedKey] = self::resolveValue($array, $resolvedKey, $default);
+                $results[$resolvedKey] = self::getValue($array, $resolvedKey, $default);
             }
 
             return $results;
         }
 
-        return self::resolveValue($array, $keys, $default);
+        return self::getValue($array, $keys, $default);
     }
 
     /**

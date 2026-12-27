@@ -98,6 +98,16 @@ class DotNotation
         }
     }
 
+    /** @param array<array-key, mixed> $target */
+    private static function getValue(array $target, int|string $key, mixed $default): mixed
+    {
+        if (self::isDirectKey($key)) {
+            return array_key_exists($key, $target) ? $target[$key] : self::value($default);
+        }
+
+        return self::resolveValue($target, (string) $key, $default);
+    }
+
     /**
      * @param array<int, string>|int|string $key
      * @throws \RuntimeException
@@ -231,25 +241,21 @@ class DotNotation
     /** @param array<array-key, mixed> $target */
     private static function resolveValue(
         array $target,
-        int|string $key,
+        string $keyPath,
         mixed $default,
         ?int $maxDepth = null,
         ?int $maxNodes = null,
         bool $throwOnTooDeep = false,
     ): mixed {
-        if (self::isDirectKey($key)) {
-            return array_key_exists($key, $target) ? $target[$key] : self::value($default);
-        }
-
-        $keyPath = (string) $key;
         $missing = self::missing();
         $resolved = ($maxDepth === null || $maxNodes === null)
             ? self::traverseGet($target, DotNotationPathOps::splitPath($keyPath), $default, $missing)
-            : self::traverseGetWithLimits(
+            : DotNotationPathOps::traverseGet(
                 $target,
                 DotNotationPathOps::splitPath($keyPath),
                 $default,
                 $missing,
+                self::value(...),
                 $maxDepth,
                 $maxNodes,
                 $throwOnTooDeep,
@@ -399,35 +405,6 @@ class DotNotation
             $default,
             $missing,
             static fn(mixed $value): mixed => self::value($value),
-        );
-    }
-
-    /**
-     * @param array<int, string> $segments
-     * @throws \RuntimeException
-     */
-    private static function traverseGetWithLimits(
-        mixed $target,
-        array $segments,
-        mixed $default,
-        object $missing,
-        int $maxDepth,
-        int $maxNodes,
-        bool $throwOnTooDeep,
-    ): mixed {
-        $visitedNodes = 0;
-
-        return DotNotationPathOps::traverseGet(
-            $target,
-            $segments,
-            $default,
-            $missing,
-            static fn(mixed $value): mixed => self::value($value),
-            $maxDepth,
-            $maxNodes,
-            $throwOnTooDeep,
-            1,
-            $visitedNodes,
         );
     }
 
