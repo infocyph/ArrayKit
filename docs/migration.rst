@@ -3,6 +3,31 @@ Migration and Compatibility
 
 This page highlights behavior and API additions that may affect usage patterns.
 
+5.5 Upgrade
+-----------
+
+Composer declares ``^8.4`` for ArrayKit 5.5. PHP 8.4 remains the minimum and
+the range excludes PHP 9. ArrayKit's development constraint for Runwire is
+now ``^5.0``. The binding still accepts the host's existing contexts and
+ordinary ArrayKit installs work without Runwire. Hosted CI exercises exact
+Runwire 5.0 on PHP 8.4, 8.5 and 8.6 and exercises the packaged binding in
+isolated consumers on Runwire 4.0.1, 4.2 and 5.0.
+
+Dotenv parsing now enforces the input and expansion limits in :doc:`config`.
+Existing lazy sources keep their repeatability contract. Use the opt-in
+single-pass, bounded replay and bounded materialization modes in
+:doc:`collection` when caller workloads need explicit limits. For exact
+decimal string to integer assignment, use ``hydrateStrict()`` as described in
+:doc:`traits-and-helpers`.
+
+Use ``DotNotation::compile()`` for repeated bounded array-only reads and
+``DotNotation::setSafe()`` for guarded writes. Configuration schemas can be
+reused through ``ArrayShape::compile()``. Generated PHP export applies a
+16 MiB output limit and rejects over-budget graphs before publication.
+See :doc:`dot-notation`, :doc:`array-helpers` and :doc:`lazy-config`.
+
+See :doc:`release-5.5.0` for the release summary.
+
 5.4 Upgrade
 -----------
 
@@ -73,7 +98,7 @@ cases, median overflow and private pipeline method dispatch.
 
 The 5.3.2 maintenance line qualified optional Runwire integration against
 Runwire 3.0. Production installation did not require Runwire. For the current
-compatibility target, see the 5.4 upgrade notes above.
+compatibility target, see the 5.5 upgrade notes above.
 
 Normal array/snapshot APIs retain their signatures. Snapshotting now visits
 nested arrays to detach external references; object values remain shallow.

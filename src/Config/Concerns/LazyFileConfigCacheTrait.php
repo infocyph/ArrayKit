@@ -121,28 +121,12 @@ trait LazyFileConfigCacheTrait
     /**
      * @param array<array-key, mixed> $namespaceData
      * @param array<string, scalar|null> $index
+     * @throws \UnexpectedValueException
      */
     protected function collectFlatLeafIndex(string $namespace, array $namespaceData, array &$index, string $prefix = ''): void
     {
-        foreach ($namespaceData as $key => $value) {
-            if (!$this->isFlatPathSafeSegment((string) $key)) {
-                continue;
-            }
-
-            $path = $prefix === ''
-                ? $namespace . '.' . $key
-                : $prefix . '.' . $key;
-
-            if (is_array($value)) {
-                $this->collectFlatLeafIndex($namespace, $value, $index, $path);
-
-                continue;
-            }
-
-            if ($value === null || is_scalar($value)) {
-                $index[$path] = $value;
-            }
-        }
+        $remaining = 100000;
+        $this->collectFlatLeaves($prefix === '' ? $namespace : $prefix, $namespaceData, $index, $remaining, 256);
     }
 
     /** @return string[] */
@@ -349,22 +333,50 @@ trait LazyFileConfigCacheTrait
         return is_dir($directory) ? $directory : $root;
     }
 
-    /** @return array<string, scalar|null> */
+    /**
+     * @return array<string, scalar|null>
+     * @throws \UnexpectedValueException
+     */
     private function buildFlatLeafIndexFromDirectory(string $directory): array
     {
         $index = [];
 
         foreach ($this->namespaceCacheEntries($directory, false) as [$namespace, $path]) {
-            try {
-                $loaded = $this->readNamespaceFile($path);
-            } catch (\Throwable) {
-                continue;
-            }
-
+            $loaded = $this->readNamespaceFile($path);
             $this->collectFlatLeafIndex($namespace, $loaded, $index);
         }
 
         return $index;
+    }
+
+    /**
+     * @param array<array-key, mixed> $namespaceData
+     * @param array<string, scalar|null> $index
+     * @throws \UnexpectedValueException
+     */
+    private function collectFlatLeaves(string $prefix, array $namespaceData, array &$index, int &$remaining, int $depth): void
+    {
+        foreach ($namespaceData as $key => $_) {
+            if ($depth < 1 || --$remaining < 0) {
+                throw new UnexpectedValueException('Generated configuration exceeds the index traversal limits.');
+            }
+
+            if (!$this->isFlatPathSafeSegment((string) $key)) {
+                continue;
+            }
+
+            $path = $prefix . '.' . $key;
+
+            if (is_array($namespaceData[$key])) {
+                $this->collectFlatLeaves($path, $namespaceData[$key], $index, $remaining, $depth - 1);
+
+                continue;
+            }
+
+            if ($namespaceData[$key] === null || is_scalar($namespaceData[$key])) {
+                $index[$path] = $namespaceData[$key];
+            }
+        }
     }
 
     /**

@@ -27,11 +27,6 @@ class DotNotation
         return false;
     }
 
-    private static function escapePathSegment(string $segment): string
-    {
-        return DotNotationPathOps::escapePathSegment($segment);
-    }
-
     /**
      * @param array<array-key, mixed> $array
      * @param array<array-key, mixed> $result
@@ -39,7 +34,7 @@ class DotNotation
     private static function flattenInto(array $array, string $prepend, array &$result): void
     {
         foreach ($array as $key => $value) {
-            $path = $prepend . self::escapePathSegment((string) $key);
+            $path = $prepend . DotNotationPathOps::escapePathSegment((string) $key);
             if (is_array($value) && $value !== []) {
                 self::flattenInto($value, $path . '.', $result);
 
@@ -76,7 +71,7 @@ class DotNotation
             return;
         }
 
-        $normalized = self::unescapeSegment($segment);
+        $normalized = DotNotationPathOps::unescapeSegment($segment);
         if ($next < $segmentCount) {
             if (ArraySingle::exists($array, $normalized) && is_array($array[$normalized])) {
                 self::forgetBySegments($array[$normalized], $segments, $next);
@@ -103,27 +98,31 @@ class DotNotation
         }
     }
 
-    /**
-     * Retrieve a value from the array using dot notation.
-     */
-    private static function getValue(mixed $target, int|string $key, mixed $default): mixed
+    /** @param array<array-key, mixed> $target */
+    private static function getValue(array $target, int|string $key, mixed $default): mixed
     {
-        return self::resolveValue($target, $key, $default);
+        if (self::isDirectKey($key)) {
+            return array_key_exists($key, $target) ? $target[$key] : self::value($default);
+        }
+
+        return self::resolveValue($target, (string) $key, $default);
     }
 
     /**
+     * @param array<int, string>|int|string $key
      * @throws \RuntimeException
      */
     private static function getValueSafe(
         mixed $target,
-        int|string $key,
+        array|int|string $key,
         mixed $default,
         int $maxDepth,
         int $maxNodes,
         bool $throwOnTooDeep,
         int &$visitedNodes,
+        bool $allowObjects,
     ): mixed {
-        if (self::isDirectKey($key)) {
+        if (!is_array($key) && self::isDirectKey($key)) {
             $visitedNodes++;
             if ($maxNodes > 0 && $visitedNodes > $maxNodes) {
                 self::canResolveSafeKey($visitedNodes, $maxNodes, $throwOnTooDeep);
@@ -131,7 +130,7 @@ class DotNotation
                 return self::value($default);
             }
 
-            return is_array($target) && ArraySingle::exists($target, $key)
+            return is_array($target) && array_key_exists($key, $target)
                 ? $target[$key]
                 : self::value($default);
         }
@@ -139,7 +138,7 @@ class DotNotation
         $missing = self::missing();
         $resolved = DotNotationPathOps::traverseGet(
             $target,
-            self::splitPath((string) $key),
+            is_array($key) ? $key : DotNotationPathOps::splitPath((string) $key),
             $default,
             $missing,
             static fn(mixed $value): mixed => self::value($value),
@@ -148,6 +147,7 @@ class DotNotation
             $throwOnTooDeep,
             1,
             $visitedNodes,
+            allowObjects: $allowObjects,
         );
 
         return $resolved === $missing ? self::value($default) : $resolved;
@@ -238,31 +238,24 @@ class DotNotation
         return $missing;
     }
 
+    /** @param array<array-key, mixed> $target */
     private static function resolveValue(
-        mixed $target,
-        int|string $key,
+        array $target,
+        string $keyPath,
         mixed $default,
         ?int $maxDepth = null,
         ?int $maxNodes = null,
         bool $throwOnTooDeep = false,
     ): mixed {
-        if (self::isDirectKey($key) && is_array($target) && ArraySingle::exists($target, $key)) {
-            return $target[$key];
-        }
-
-        $keyPath = (string) $key;
-        if (!str_contains($keyPath, '.') && !str_contains($keyPath, '\\')) {
-            return self::value($default);
-        }
-
         $missing = self::missing();
         $resolved = ($maxDepth === null || $maxNodes === null)
-            ? self::traverseGet($target, self::splitPath($keyPath), $default, $missing)
-            : self::traverseGetWithLimits(
+            ? self::traverseGet($target, DotNotationPathOps::splitPath($keyPath), $default, $missing)
+            : DotNotationPathOps::traverseGet(
                 $target,
-                self::splitPath($keyPath),
+                DotNotationPathOps::splitPath($keyPath),
                 $default,
                 $missing,
+                self::value(...),
                 $maxDepth,
                 $maxNodes,
                 $throwOnTooDeep,
@@ -272,22 +265,15 @@ class DotNotation
     }
 
     /**
-     * Retrieve a value from an array using an exact key path.
-     */
-    private static function segmentExact(mixed $array, string $path, mixed $default): mixed
-    {
-        return DotNotationPathOps::segmentExact($array, $path, $default);
-    }
-
-    /**
      * Sets a value in the target array/object using dot notation.
      *
      * @param array<array-key, mixed> $target
+     * @param array<int, string>|null $segments
      * @throws \InvalidArgumentException
      */
-    private static function setValue(array &$target, string $key, mixed $value, bool $overwrite): void
+    private static function setValue(array &$target, string $key, mixed $value, bool $overwrite, ?array $segments = null): void
     {
-        $segments = self::splitPath($key);
+        $segments ??= DotNotationPathOps::splitPath($key);
         $segment = $segments[0];
 
         if ($segment === '*') {
@@ -314,7 +300,7 @@ class DotNotation
         mixed $value,
         bool $overwrite,
     ): void {
-        $segment = self::unescapeSegment($segment);
+        $segment = DotNotationPathOps::unescapeSegment($segment);
 
         if ($position < count($segments)) {
             if (!ArraySingle::exists($target, $segment)) {
@@ -365,35 +351,9 @@ class DotNotation
             self::setValueArray($target, $segment, $segments, $next, $value, $overwrite);
         } elseif (is_object($target)) {
             self::setValueObject($target, $segment, $segments, $next, $value, $overwrite);
-        } else {
-            self::setValueFallback($target, $segment, $segments, $next, $value, $overwrite);
-        }
-    }
-
-    /**
-     * Sets a value in a target that is not an array or object.
-     *
-     * @param array<int, string> $segments
-     * @throws \InvalidArgumentException
-     */
-    private static function setValueFallback(
-        mixed &$target,
-        string $segment,
-        array $segments,
-        int $position,
-        mixed $value,
-        bool $overwrite,
-    ): void {
-        if (!$overwrite) {
-            return;
-        }
-
-        $segment = self::unescapeSegment($segment);
-        $target = [];
-        if ($position < count($segments)) {
-            self::setValueBySegments($target[$segment], $segments, $position, $value, $overwrite);
-        } else {
-            $target[$segment] = $value;
+        } elseif ($overwrite) {
+            $target = [];
+            self::setValueArray($target, $segment, $segments, $next, $value, $overwrite);
         }
     }
 
@@ -411,7 +371,7 @@ class DotNotation
         mixed $value,
         bool $overwrite,
     ): void {
-        $segment = self::unescapeSegment($segment);
+        $segment = DotNotationPathOps::unescapeSegment($segment);
         $propertyExists = self::hasWritableObjectProperty($target, $segment);
 
         if ($position < count($segments)) {
@@ -432,16 +392,6 @@ class DotNotation
     }
 
     /**
-     * Parse a dot path into escaped segments and cache compiled segments.
-     *
-     * @return array<int, string>
-     */
-    private static function splitPath(string $path): array
-    {
-        return DotNotationPathOps::splitPath($path);
-    }
-
-    /**
      * Traverses the target array/object to retrieve a value using dot notation.
      *
      * @param array<int, string> $segments
@@ -456,43 +406,6 @@ class DotNotation
             $missing,
             static fn(mixed $value): mixed => self::value($value),
         );
-    }
-
-    /**
-     * @param array<int, string> $segments
-     * @throws \RuntimeException
-     */
-    private static function traverseGetWithLimits(
-        mixed $target,
-        array $segments,
-        mixed $default,
-        object $missing,
-        int $maxDepth,
-        int $maxNodes,
-        bool $throwOnTooDeep,
-    ): mixed {
-        $visitedNodes = 0;
-
-        return DotNotationPathOps::traverseGet(
-            $target,
-            $segments,
-            $default,
-            $missing,
-            static fn(mixed $value): mixed => self::value($value),
-            $maxDepth,
-            $maxNodes,
-            $throwOnTooDeep,
-            1,
-            $visitedNodes,
-        );
-    }
-
-    /**
-     * Convert escaped segment markers into literal key text.
-     */
-    private static function unescapeSegment(string $segment): string
-    {
-        return DotNotationPathOps::unescapeSegment($segment);
     }
 
     /**

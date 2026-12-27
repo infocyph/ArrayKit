@@ -367,7 +367,7 @@ class ArrayMulti
      */
     public static function unique(array $array, bool $strict = false): array
     {
-        return ArraySingleOps::unique($array, $strict);
+        return ArrayValueSetOps::unique($array, $strict);
     }
 
     /**

@@ -150,6 +150,7 @@ Facade ModuleProxy
     public function __construct(private string $targetClass)
     public function __call(string $method, array $arguments): mixed
     public function set(array &$array, array|string|null $keys = null, mixed $value = null, bool $overwrite = true): bool
+    public function setSafe(array &$array, string $path, mixed $value, bool $overwrite = true, int $maxDepth = 32, int $maxNodes = 10000): void
     public function fill(array &$array, array|string $keys, mixed $value = null): void
     public function forget(?array &$array = null, array|string|int|null $keys = null, ?array &$target = null): void
     public function rename(array &$array, string $from, string $to, bool $overwrite = true): bool
@@ -330,12 +331,14 @@ ArrayShape
 .. code-block:: php
 
     public static function require(array $row, array $shape): array
+    public static function compile(array $shape, array $defaults = [], bool $allowUnknown = true): \Closure
 
 DotNotation
 -----------------------------------
 
 .. code-block:: php
 
+    public static function compile(string $path, int $maxDepth = 32, int $maxNodes = 10000): \Closure
     public static function flatten(array $array, string $prepend = ''): array
     public static function expand(array $array): array
     public static function has(array $array, array|string $keys): bool
@@ -344,8 +347,9 @@ DotNotation
     public static function paths(array $array): array
     public static function matches(array $array, string $path): bool
     public static function get(array $array, array|int|string|null $keys = null, mixed $default = null): mixed
-    public static function getSafe(array $array, array|int|string|null $keys = null, mixed $default = null, int $maxDepth = 256, int $maxNodes = 100000, bool $throwOnTooDeep = false): mixed
+    public static function getSafe(array $array, array|int|string|null $keys = null, mixed $default = null, int $maxDepth = 256, int $maxNodes = 100000, bool $throwOnTooDeep = false, bool $allowObjects = true): mixed
     public static function set(array &$array, array|string|null $keys = null, mixed $value = null, bool $overwrite = true): bool
+    public static function setSafe(array &$array, string $path, mixed $value, bool $overwrite = true, int $maxDepth = 32, int $maxNodes = 10000): void
     public static function fill(array &$array, array|string $keys, mixed $value = null): void
     public static function forget(array &$target, array|string|int|null $keys): void
     public static function rename(array &$array, string $from, string $to, bool $overwrite = true): bool
@@ -536,6 +540,8 @@ Config uses ``BaseConfigTrait``. Public API:
     public function readCacheEnabled(): bool
     public function flushReadCache(): static
     public function snapshot(string $name = 'default'): bool
+    public function snapshotBounded(string $name, int $maxSnapshots): bool
+    public function forgetSnapshot(string $name = 'default'): bool
     public function restore(string $name = 'default'): bool
     public function changed(string $snapshot = 'default'): bool
     public function readonly(bool $enabled = true): static
@@ -593,6 +599,7 @@ DTOTrait
     public static function create(array $values): static
     public function fromArray(array $values): static
     public function hydrate(array $values, array $mapping = [], bool $coerce = false): static
+    public function hydrateStrict(array $values, array $mapping = []): static
     public function hydrateNested(array $values, array $mapping = [], bool $coerce = false): static
     public function hydrateNestedGuarded(array $values, array $mapping = [], bool $coerce = false, int $maxDepth = 64, int $maxNodes = 100000): static
     public function toArray(): array
@@ -641,6 +648,7 @@ methods listed in the ``DTOTrait`` section.
     public static function create(array $values): static
     public function fromArray(array $values): static
     public function hydrate(array $values, array $mapping = [], bool $coerce = false): static
+    public function hydrateStrict(array $values, array $mapping = []): static
     public function hydrateNested(array $values, array $mapping = [], bool $coerce = false): static
     public function hydrateNestedGuarded(array $values, array $mapping = [], bool $coerce = false, int $maxDepth = 64, int $maxNodes = 100000): static
     public function toArray(): array
@@ -655,13 +663,16 @@ LazyCollection
 
     public static function from(iterable $source): self
     public static function fromFactory(\Closure $factory): self
+    public static function fromSinglePass(array|\Traversable|\Closure $source): self
+    public static function fromReplayable(iterable $source, int $maxItems): self
     public static function make(mixed $data = []): self
     public function getIterator(): Traversable
     public function cursor(): Generator
     public function mapLazy(callable $callback): self
     public function filterLazy(callable $callback): self
-    public function chunkLazy(int $size, bool $preserveKeys = false): self
+    public function chunkLazy(int $size, bool $preserveKeys = false, bool $rejectDuplicateKeys = false): self
     public function take(int $limit): self
     public function takeUntil(callable $callback): self
     public function withRunwire(RuntimeContext $runtime, ?RequestContext $request = null, ?CoroutineScope $scope = null, int $checkpointEvery = 256): self
     public function all(): array
+    public function allBounded(int $maxItems, bool $preserveKeys = true): array

@@ -215,6 +215,15 @@ If you want to parse ``.env`` without loading it into ``Config``:
     $values = dotenv()->parseFile(__DIR__.'/.env');
     $rawValues = dotenv()->parseFileRaw(__DIR__.'/.env');
 
+Dotenv parsing accepts up to 2 MiB of input, 16,384 physical lines and
+8,192 distinct variables. These limits also apply to raw parsing. Expansion
+allows at most 64 nested values, 1 MiB per expanded value and 8 MiB of
+aggregate output including intermediate default expansions. The parser raises
+``UnexpectedValueException`` when it exceeds a limit. Config file loading and
+merging parse the file before applying its values.
+Parser exceptions report the failing contract and redact source values from
+arguments captured by PHP's exception traces.
+
 Reading Values
 --------------
 
@@ -331,7 +340,7 @@ Merging, Snapshots, and Read-Only Mode
 .. code-block:: php
 
     <?php
-    $config->snapshot('before-runtime');
+    $config->snapshotBounded('before-runtime', maxSnapshots: 4);
 
     $config->merge(['app' => ['env' => 'production']]);   // deep merge
     $config->overlay(['features' => ['beta' => true]]);   // recursive overlay
@@ -355,6 +364,10 @@ snapshots intact. Completed shared references reuse detached array storage
 without retaining writable aliases. Object values remain shallow: the snapshot preserves
 their identity and cannot reverse changes to an object's internal state.
 
+``snapshotBounded()`` returns false when a new name would exceed the requested
+count. Replacing a named snapshot uses its current slot. ``forgetSnapshot()``
+releases a saved snapshot after its last use.
+
 .. code-block:: php
 
     <?php
@@ -369,6 +382,25 @@ their identity and cannot reverse changes to an object's internal state.
 
 Array-Value Helpers
 -------------------
+
+Compile structural constraints with ``ArrayShape::compile()``. Apply
+application-specific normalization, ranges and lengths at the input boundary
+before replacing live configuration.
+
+.. code-block:: php
+
+    use Infocyph\ArrayKit\Array\ArrayShape;
+
+    $validate = ArrayShape::compile(['host' => 'string', 'port' => 'int']);
+    $settings = $validate(['host' => trim($host), 'port' => $port]);
+    if (strlen($settings['host']) > 253 || $settings['port'] < 1 || $settings['port'] > 65535) {
+        throw new InvalidArgumentException('Invalid host or port.');
+    }
+    $config->replace($settings);
+
+For field-specific merge rules, build the selected overrides explicitly.
+Use ``ConfigMerge::merge()`` for recursively merged maps and assign fields
+directly when their values should be replaced in full.
 
 ``prepend()`` and ``append()`` are useful for list-type config nodes.
 
@@ -486,7 +518,7 @@ Config methods:
 - ``readCache()``, ``readCacheEnabled()``, ``flushReadCache()``
 - ``getString()/getInt()/getFloat()/getBool()/getArray()/getList()/getEnum()``
 - ``merge()``, ``overlay()``
-- ``snapshot()``, ``restore()``, ``changed()``
+- ``snapshot()``, ``snapshotBounded()``, ``forgetSnapshot()``, ``restore()``, ``changed()``
 - ``readonly()``, ``isReadonly()``
 
 Read memoization is bounded to 1,024 resolved paths for predictable memory use

@@ -281,6 +281,40 @@ read without eagerly materializing the remaining source; their replay cache grow
 with the portion consumed. Use ``fromFactory()`` for long-lived or unbounded
 renewable sources when each traversal can create a fresh iterable.
 
+``fromSinglePass()`` accepts an iterable or a lazy factory. The first cursor
+to start consumes the source. Derived collections share that traversal, and
+a second traversal raises ``LogicException``. Short-circuiting releases the
+source when its cursor is closed. A generator or cursor still held by the
+caller retains its PHP lifetime. ``take(0)`` starts no traversal.
+
+``fromReplayable($source, maxItems: ...)`` preserves repeatability with an
+item limit, including yields with duplicate keys. Asking for the first item
+beyond the bound raises ``LengthException`` and keeps the cached prefix
+available to new cursors. The bound counts retained entries. Values can carry
+their own memory and may reference caller-owned objects.
+
+Use ``allBounded($maxItems)`` to limit materialization by yielded entries.
+It raises ``LengthException`` before adding an entry beyond the limit. Both
+``all()`` and ``allBounded()`` preserve keys by default, so later values replace
+earlier values under the same key. ``allBounded(..., preserveKeys: false)``
+collects every yield into a list. ``chunkLazy(..., preserveKeys: true)`` keeps
+the existing distinct-key chunk size. Pass ``rejectDuplicateKeys: true`` to
+raise ``LogicException`` on a repeated key within a chunk.
+
+Use ``foreach`` for streaming reductions and stop the loop as soon as a result
+is known. ``iterator_count($rows->cursor())`` counts yields, including repeated
+keys. For a first match, apply ``filterLazy()`` and ``take(1)``. These operations
+start a traversal and follow the collection's source mode. For one-level
+flattening of caller-managed sources, return a generator that uses
+``yield from`` inside ``fromFactory()``.
+
+For concatenation, ``yield from`` each source in order. For a positional zip
+that stops at the shortest source, attach its iterators to
+``MultipleIterator(MultipleIterator::MIT_NEED_ALL)``. A generator can
+rekey entries by yielding ``$newKey => $value``. For rolling windows, keep a
+``SplQueue`` capped at the window size. For consecutive groups or
+deduplication, specify both equality and a cap on retained values.
+
 .. code-block:: php
 
     <?php
@@ -310,10 +344,10 @@ renewable sources when each traversal can create a fresh iterable.
 Optional Runwire Binding
 ------------------------
 
-Runwire is optional. ArrayKit 5.4 targets Runwire ``^4.0.1``; exact 4.0.1
-is tested on PHP 8.4, 8.5 and 8.6. Ordinary ``LazyCollection`` use does not
-require or load Runwire. When a host already owns a compatible Runwire runtime,
-pass those exact instances to ``withRunwire()``:
+Runwire is optional. ArrayKit 5.5 targets Runwire ``^5.0`` for integration
+development. Ordinary ``LazyCollection`` use works without Runwire. When
+a host already owns a compatible Runwire runtime, pass its existing context
+instances to ``withRunwire()``.
 
 .. code-block:: php
 

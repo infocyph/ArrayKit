@@ -11,15 +11,19 @@ use UnexpectedValueException;
  */
 final class EnvLineParser
 {
+    private const int MAX_LINES = 16384;
+
+    private const int MAX_VARIABLES = 8192;
+
     private function __construct() {}
 
     /**
      * @return array<string, string|null>
      * @throws \UnexpectedValueException
      */
-    public static function parseContents(string $contents): array
+    public static function parseContents(#[\SensitiveParameter] string $contents): array
     {
-        return self::parseLines(preg_split('/\r\n|\r|\n/', $contents) ?: []);
+        return self::parseLines(self::physicalLines($contents));
     }
 
     /**
@@ -27,12 +31,11 @@ final class EnvLineParser
      * @return array<string, string|null>
      * @throws \UnexpectedValueException
      */
-    public static function parseLines(iterable $lines): array
+    public static function parseLines(#[\SensitiveParameter] iterable $lines): array
     {
         $items = [];
 
         foreach (self::collectLogicalLines($lines) as $number => $line) {
-            $line = rtrim($line, "\r\n");
             $trimmed = trim($line);
             if ($trimmed === '' || str_starts_with($trimmed, '#')) {
                 continue;
@@ -49,6 +52,10 @@ final class EnvLineParser
             $items[$matches[1]] = array_key_exists(2, $matches)
                 ? self::parseValue($matches[2])
                 : null;
+
+            if (count($items) > self::MAX_VARIABLES) {
+                throw new UnexpectedValueException('Environment input exceeds 8192 distinct variables.');
+            }
         }
 
         return $items;
@@ -57,7 +64,7 @@ final class EnvLineParser
     /**
      * @throws \UnexpectedValueException
      */
-    private static function assertQuotedValueRemainder(string $remainder): void
+    private static function assertQuotedValueRemainder(#[\SensitiveParameter] string $remainder): void
     {
         $remainder = trim($remainder);
         if ($remainder !== '' && !str_starts_with($remainder, '#')) {
@@ -67,22 +74,40 @@ final class EnvLineParser
 
     /**
      * @param iterable<int, string> $lines
-     * @return array<int, string>
+     * @return \Generator<int, string>
+     * @throws \UnexpectedValueException
      */
-    private static function collectLogicalLines(iterable $lines): array
+    private static function boundedLines(#[\SensitiveParameter] iterable $lines): \Generator
+    {
+        $count = 0;
+        foreach ($lines as $number => $line) {
+            if (++$count > self::MAX_LINES) {
+                throw new UnexpectedValueException('Environment input exceeds 16384 physical lines.');
+            }
+
+            yield $number => $line;
+        }
+    }
+
+    /**
+     * @param iterable<int, string> $lines
+     * @return array<int, string>
+     * @throws \UnexpectedValueException
+     */
+    private static function collectLogicalLines(#[\SensitiveParameter] iterable $lines): array
     {
         $logical = [];
         $buffer = null;
         $startLine = 0;
         $quote = null;
-
-        foreach ($lines as $lineNumber => $line) {
+        foreach (self::boundedLines($lines) as $lineNumber => $line) {
+            $line = rtrim($line, "\r\n");
             if ($buffer === null) {
-                $buffer = rtrim($line, "\r\n");
+                $buffer = $line;
                 $startLine = $lineNumber;
                 $quote = self::openValueQuote($buffer);
 
-                if ($quote === null || self::quotedValueIsClosed($buffer, $quote)) {
+                if ($quote === null || self::quotedValueIsClosed($line, $quote, (int) strpos($line, '=') + 2)) {
                     $logical[$startLine] = $buffer;
                     $buffer = null;
                     $quote = null;
@@ -91,8 +116,8 @@ final class EnvLineParser
                 continue;
             }
 
-            $buffer .= "\n" . rtrim($line, "\r\n");
-            if ($quote !== null && self::quotedValueIsClosed($buffer, $quote)) {
+            $buffer .= "\n" . $line;
+            if ($quote !== null && self::quotedValueIsClosed($line, $quote, 0)) {
                 $logical[$startLine] = $buffer;
                 $buffer = null;
                 $quote = null;
@@ -137,7 +162,7 @@ final class EnvLineParser
     /**
      * @throws \UnexpectedValueException
      */
-    private static function parseQuotedValue(string $value, string $quote): string
+    private static function parseQuotedValue(#[\SensitiveParameter] string $value, string $quote): string
     {
         $length = strlen($value);
         $result = '';
@@ -167,7 +192,7 @@ final class EnvLineParser
     /**
      * @throws \UnexpectedValueException
      */
-    private static function parseValue(string $value): string
+    private static function parseValue(#[\SensitiveParameter] string $value): string
     {
         if ($value === '') {
             return '';
@@ -190,16 +215,25 @@ final class EnvLineParser
         return EnvValueResolver::protectEscapedDollars($value);
     }
 
-    private static function quotedValueIsClosed(string $line, string $quote): bool
+    /** @return \Generator<int, string> */
+    private static function physicalLines(#[\SensitiveParameter] string $contents): \Generator
     {
-        $offset = strpos($line, '=');
-        if ($offset === false) {
-            return true;
-        }
+        $offset = 0;
+        $length = strlen($contents);
+        while ($offset < $length) {
+            $lineLength = strcspn($contents, "\r\n", $offset);
+            yield substr($contents, $offset, $lineLength);
 
+            $offset += $lineLength;
+            $offset += substr_compare($contents, "\r\n", $offset, 2) === 0 ? 2 : 1;
+        }
+    }
+
+    private static function quotedValueIsClosed(string $line, string $quote, int $offset): bool
+    {
         $escaped = false;
         $length = strlen($line);
-        for ($index = $offset + 2; $index < $length; $index++) {
+        for ($index = $offset; $index < $length; $index++) {
             $char = $line[$index];
             if ($quote === '"' && $char === '\\' && !$escaped) {
                 $escaped = true;
@@ -217,7 +251,7 @@ final class EnvLineParser
         return false;
     }
 
-    private static function stripInlineComment(string $value): string
+    private static function stripInlineComment(#[\SensitiveParameter] string $value): string
     {
         $length = strlen($value);
         for ($index = 0; $index < $length; $index++) {

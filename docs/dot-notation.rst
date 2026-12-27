@@ -203,11 +203,32 @@ Safe Traversal Limits
 ---------------------
 
 Use ``getSafe()`` when path traversal depth or node count must be bounded.
+Pass ``allowObjects: false`` for array-only traversal. Objects reached before
+the end of a path resolve as missing in this mode. Leaf objects can still be
+returned as values. ArrayKit does not call object getters or ``all()`` while
+traversing in array-only mode.
 
 .. code-block:: php
 
     <?php
     $value = DotNotation::getSafe($data, 'users.*.email', 'missing', maxDepth: 8, maxNodes: 50000);
+
+Compile a path when the same array-only lookup is used repeatedly. The reader
+preserves literal escapes and present ``null`` values. It throws when its
+visited-node budget is exceeded.
+
+.. code-block:: php
+
+    $readEmails = DotNotation::compile('users.*.email', maxNodes: 500);
+    $emails = $readEmails($data, 'missing');
+
+``setSafe()`` checks every selected branch before writing. It rejects object
+traversal and referenced slots. Both guarded entry points cap path length at
+4096 bytes and accept an explicit segment depth and node budget.
+
+.. code-block:: php
+
+    DotNotation::setSafe($data, 'users.*.status', 'verified', maxNodes: 500);
 
 Flatten and Expand
 ------------------

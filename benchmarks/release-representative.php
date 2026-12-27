@@ -9,7 +9,7 @@ use Symfony\Component\Process\Process;
 
 require dirname(__DIR__) . '/vendor/autoload.php';
 
-const RELEASE_BASELINE_TAG = '5.3.1';
+const RELEASE_BASELINE_TAG = '5.4.0';
 const RELEASE_REPETITIONS = 3;
 const RELEASE_STABILITY_SPREAD_PERCENT = 10.0;
 
@@ -19,6 +19,9 @@ $workloadSpecs = [
     ['name' => 'dot-config', 'operations' => 100, 'warmup' => 20],
     ['name' => 'config-snapshot', 'operations' => 100, 'warmup' => 20],
     ['name' => 'lazy-array', 'operations' => 100, 'warmup' => 20],
+    ['name' => 'lazy-bound', 'operations' => 100, 'warmup' => 20],
+    ['name' => 'shape', 'operations' => 100, 'warmup' => 20],
+    ['name' => 'dotenv', 'operations' => 100, 'warmup' => 20],
     ['name' => 'lazy-file-cold', 'operations' => 40, 'warmup' => 10],
     ['name' => 'lazy-file-generated', 'operations' => 60, 'warmup' => 10],
 ];
@@ -31,110 +34,110 @@ if ($pid === false) {
     throw new RuntimeException('Unable to determine benchmark process ID.');
 }
 $baselineDirectory = sys_get_temp_dir() . '/arraykit-release-baseline-' . $pid;
+$candidateDirectory = sys_get_temp_dir() . '/arraykit-release-candidate-' . $pid;
 
 if (!is_dir($buildDirectory) && !mkdir($buildDirectory, 0777, true)) {
     throw new RuntimeException('Unable to create release benchmark build directory.');
 }
 
-releasePrepareBaseline($root, $baselineDirectory);
-
 try {
+    releasePrepareBaseline($root, $baselineDirectory);
+    $candidateSha = trim(releaseProcess(['git', 'rev-parse', 'HEAD'], $root));
+    releasePrepareCheckout($root, $candidateDirectory, $candidateSha);
     $environment = releaseEnvironment();
     $baselineSha = trim(releaseProcess(['git', 'rev-parse', RELEASE_BASELINE_TAG . '^{commit}'], $root));
-    $candidateSha = trim(releaseProcess(['git', 'rev-parse', 'HEAD'], $root));
-
-    $baseline = releaseBenchmarkDocument(
-        $baselineDirectory,
+    $releases = [
+        'baseline' => RELEASE_BASELINE_TAG . '@' . $baselineSha,
+        'control' => RELEASE_BASELINE_TAG . '@' . $baselineSha,
+        'candidate' => 'candidate@' . $candidateSha,
+    ];
+    $workloads = releaseBenchmarkWorkloads(
+        ['baseline' => $baselineDirectory, 'control' => $baselineDirectory, 'candidate' => $candidateDirectory],
         $worker,
-        RELEASE_BASELINE_TAG . '@' . $baselineSha,
-        $environment,
         $workloadSpecs,
     );
-    $candidate = releaseBenchmarkDocument(
-        $root,
-        $worker,
-        'candidate@' . $candidateSha,
-        $environment,
-        $workloadSpecs,
-    );
-
-    releaseWriteJson($buildDirectory . '/release-baseline.json', $baseline);
-    releaseWriteJson($buildDirectory . '/release-candidate.json', $candidate);
+    foreach ($releases as $name => $release) {
+        releaseWriteJson($buildDirectory . '/release-' . $name . '.json', [
+            'schema_version' => 1,
+            'generated_at' => gmdate(DATE_ATOM),
+            'environment' => [...$environment, 'release' => $release],
+            'workloads' => $workloads[$name],
+        ]);
+    }
 
     fwrite(STDOUT, sprintf(
-        "Representative release benchmark generated for %s and %s.\n",
-        RELEASE_BASELINE_TAG . '@' . $baselineSha,
-        'candidate@' . $candidateSha,
+        "Interleaved representative benchmark generated for %s and %s.\n",
+        $releases['baseline'],
+        $releases['candidate'],
     ));
 } finally {
     releaseRemoveBaseline($root, $baselineDirectory);
+    releaseRemoveBaseline($root, $candidateDirectory);
 }
 
 /**
- * @param array<string, mixed> $environment
+ * @param array<string, string> $locations
  * @param list<array{name:string,operations:int,warmup:int}> $specs
- * @return array{schema_version:int,generated_at:string,environment:array<string,mixed>,workloads:list<array<string,mixed>>}
- * @throws RuntimeException
- * @throws \Symfony\Component\Process\Exception\LogicException
- * @throws \Symfony\Component\Process\Exception\InvalidArgumentException
- */
-function releaseBenchmarkDocument(
-    string $root,
-    string $worker,
-    string $release,
-    array $environment,
-    array $specs,
-): array {
-    $workloads = [];
-
-    foreach ($specs as $spec) {
-        foreach ([1, 2, 4] as $concurrency) {
-            $workloads[] = releaseBenchmarkWorkload(
-                $root,
-                $worker,
-                $spec,
-                $concurrency,
-            );
-        }
-    }
-
-    return [
-        'schema_version' => 1,
-        'generated_at' => gmdate(DATE_ATOM),
-        'environment' => [
-            ...$environment,
-            'release' => $release,
-        ],
-        'workloads' => $workloads,
-    ];
-}
-
-/**
- * @param array{name:string,operations:int,warmup:int} $spec
- * @return array<string, mixed>
+ * @return array<string, list<array<string, mixed>>>
  * @throws \RuntimeException
  * @throws \Symfony\Component\Process\Exception\LogicException
  * @throws \Symfony\Component\Process\Exception\InvalidArgumentException
  */
-function releaseBenchmarkWorkload(
-    string $root,
-    string $worker,
-    array $spec,
-    int $concurrency,
-): array {
-    $trials = [];
-
-    for ($trial = 0; $trial < RELEASE_REPETITIONS; $trial++) {
-        $trials[] = releaseBenchmarkTrial(
-            $root,
-            $worker,
-            $spec['name'],
-            $spec['operations'],
-            $spec['warmup'],
-            $concurrency,
-        );
+function releaseBenchmarkWorkloads(array $locations, string $worker, array $specs): array
+{
+    $workloads = [];
+    foreach ($specs as $spec) {
+        foreach ([1, 2, 4] as $concurrency) {
+            foreach (releaseInterleavedWorkload($locations, $worker, $spec, $concurrency) as $name => $workload) {
+                $workloads[$name][] = $workload;
+            }
+        }
     }
 
+    return $workloads;
+}
+
+/**
+ * @param array<string, string> $locations
+ * @param array{name:string,operations:int,warmup:int} $spec
+ * @return array<string, array<string, mixed>>
+ * @throws \RuntimeException
+ * @throws \Symfony\Component\Process\Exception\LogicException
+ * @throws \Symfony\Component\Process\Exception\InvalidArgumentException
+ */
+function releaseInterleavedWorkload(array $locations, string $worker, array $spec, int $concurrency): array
+{
+    $trials = [];
+    $order = array_keys($locations);
+    for ($trial = 0; $trial < RELEASE_REPETITIONS; $trial++) {
+        foreach ($order as $name) {
+            $trials[$name][] = releaseBenchmarkTrial(
+                $locations[$name],
+                $worker,
+                $spec['name'],
+                $spec['operations'],
+                $spec['warmup'],
+                $concurrency,
+            );
+        }
+        $order = [...array_slice($order, 1), ...array_slice($order, 0, 1)];
+    }
+
+    return array_map(static fn(array $samples): array => releaseBenchmarkWorkload($samples, $spec, $concurrency), $trials);
+}
+
+/**
+ * @param non-empty-list<array{
+ *     attempted:int, successful:int, failed:int, successful_rpm:float, elapsed_seconds:float,
+ *     latencies_ms:list<float>, cpu_average_percent:float, cpu_peak_percent:float, cpu_seconds:float,
+ *     memory_average_mb:float, memory_peak_mb:float, memory_growth_mb:float,
+ *     rss_peak_mb:float, files_loaded:int, classes_loaded:int
+ * }> $trials
+ * @param array{name:string,operations:int,warmup:int} $spec
+ * @return array<string, mixed>
+ */
+function releaseBenchmarkWorkload(array $trials, array $spec, int $concurrency): array
+{
     $rpms = array_column($trials, 'successful_rpm');
     $latencies = [];
     $attempted = 0;
@@ -167,14 +170,15 @@ function releaseBenchmarkWorkload(
         'name' => $spec['name'] . '-c' . $concurrency,
         'type' => 'component',
         'metadata' => [
-            'suite' => 'arraykit-5.3-release',
+            'suite' => 'arraykit-release',
             'dataset' => 'deterministic-v1',
             'operations_per_worker' => $spec['operations'],
             'valid_output_only' => true,
+            'composer_mode' => 'no-dev-authoritative with optional Runwire 5.0',
         ],
         'repetitions' => RELEASE_REPETITIONS,
         'warmup_operations' => $spec['warmup'],
-        'duration_seconds' => 0.0,
+        'duration_seconds' => 0,
         'concurrency' => $concurrency,
         'result' => [
             'attempted_operations' => $attempted,
@@ -206,6 +210,12 @@ function releaseBenchmarkWorkload(
                     : 'unstable',
                 'spread_percent' => max(0.0, $spread),
             ],
+            'elapsed_seconds' => array_sum(array_column($trials, 'elapsed_seconds')) / (float) count($trials),
+            'rpm_samples' => $rpms,
+            'rss_peak_mb' => max(array_column($trials, 'rss_peak_mb')),
+            'php_files_loaded' => max(array_column($trials, 'files_loaded')),
+            'php_classes_loaded' => max(array_column($trials, 'classes_loaded')),
+            'cpu_seconds_per_success' => $successful > 0 ? array_sum(array_column($trials, 'cpu_seconds')) / (float) $successful : null,
         ],
     ];
 }
@@ -216,12 +226,17 @@ function releaseBenchmarkWorkload(
  *     successful:int,
  *     failed:int,
  *     successful_rpm:float,
+ *     elapsed_seconds:float,
  *     latencies_ms:list<float>,
  *     cpu_average_percent:float,
  *     cpu_peak_percent:float,
+ *     cpu_seconds:float,
  *     memory_average_mb:float,
  *     memory_peak_mb:float,
- *     memory_growth_mb:float
+ *     memory_growth_mb:float,
+ *     rss_peak_mb:float,
+ *     files_loaded:int,
+ *     classes_loaded:int
  * }
  * @throws RuntimeException
  * @throws \Symfony\Component\Process\Exception\LogicException
@@ -272,7 +287,11 @@ function releaseBenchmarkTrial(
             throw new RuntimeException('Release benchmark worker returned invalid JSON.');
         }
 
-        $results[] = releaseValidateWorkerResult($decoded);
+        $results[] = releaseValidateWorkerResult($decoded, $operations);
+    }
+
+    if ($results === []) {
+        throw new RuntimeException('Benchmark trial returned no worker results.');
     }
 
     $elapsedSeconds = max((hrtime(true) - $startedAt) / 1_000_000_000, 0.000001);
@@ -306,33 +325,36 @@ function releaseBenchmarkTrial(
         'successful' => $successful,
         'failed' => $failed,
         'successful_rpm' => ((float) $successful / (float) $elapsedSeconds) * 60.0,
+        'elapsed_seconds' => $elapsedSeconds,
         'latencies_ms' => $latencies,
         'cpu_average_percent' => ($cpuSeconds / (float) $elapsedSeconds) * 100.0,
-        'cpu_peak_percent' => $cpuPeaks === [] ? 0.0 : max($cpuPeaks),
+        'cpu_peak_percent' => max($cpuPeaks),
+        'cpu_seconds' => $cpuSeconds,
         'memory_average_mb' => $averageFinal,
-        'memory_peak_mb' => $memoryPeak === [] ? 0.0 : max($memoryPeak),
+        'memory_peak_mb' => max($memoryPeak),
         'memory_growth_mb' => max(0.0, $averageFinal - $averageInitial),
+        'rss_peak_mb' => max(array_column($results, 'rss_peak_mb')),
+        'files_loaded' => max(array_column($results, 'files_loaded')),
+        'classes_loaded' => max(array_column($results, 'classes_loaded')),
     ];
 }
 
 /**
  * @param array<array-key,mixed> $result
- * @return array{attempted:int,successful:int,failed:int,latencies_ms:list<float>,cpu_seconds:float,cpu_percent:float,memory_initial_mb:float,memory_final_mb:float,memory_peak_mb:float}
+ * @return array{attempted:int,successful:int,failed:int,latencies_ms:list<float>,cpu_seconds:float,cpu_percent:float,memory_initial_mb:float,memory_final_mb:float,memory_peak_mb:float,rss_peak_mb:float,files_loaded:int,classes_loaded:int}
  * @throws RuntimeException
  */
-function releaseValidateWorkerResult(array $result): array
+function releaseValidateWorkerResult(array $result, int $expected): array
 {
     $attempted = $result['attempted'] ?? null;
     $successful = $result['successful'] ?? null;
     $failed = $result['failed'] ?? null;
     $rawLatencies = $result['latencies_ms'] ?? null;
-    if (!is_int($attempted) || !is_int($successful) || !is_int($failed)
-        || $attempted < 0 || $successful < 0 || $failed < 0
-        || $attempted !== $successful + $failed
+    if ($attempted !== $expected || $successful !== $expected || $failed !== 0
         || !is_array($rawLatencies) || !array_is_list($rawLatencies)
         || count($rawLatencies) !== $attempted
     ) {
-        throw new RuntimeException('Release benchmark worker returned invalid operation counts or latency samples.');
+        throw new RuntimeException('Release benchmark worker did not complete every operation successfully with a latency sample.');
     }
     $latencies = array_map(releaseMetric(...), $rawLatencies);
 
@@ -346,6 +368,9 @@ function releaseValidateWorkerResult(array $result): array
         'memory_initial_mb' => releaseMetric($result['memory_initial_mb'] ?? null),
         'memory_final_mb' => releaseMetric($result['memory_final_mb'] ?? null),
         'memory_peak_mb' => releaseMetric($result['memory_peak_mb'] ?? null),
+        'rss_peak_mb' => releaseMetric($result['rss_peak_mb'] ?? null),
+        'files_loaded' => (int) releaseMetric($result['files_loaded'] ?? null),
+        'classes_loaded' => (int) releaseMetric($result['classes_loaded'] ?? null),
     ];
 }
 
@@ -447,10 +472,19 @@ function releasePrepareBaseline(string $root, string $baselineDirectory): void
         ], $root);
     }
 
-    releaseProcess(
-        ['git', 'worktree', 'add', '--detach', '--force', $baselineDirectory, RELEASE_BASELINE_TAG],
-        $root,
-    );
+    releasePrepareCheckout($root, $baselineDirectory, RELEASE_BASELINE_TAG);
+}
+
+/**
+ * @throws \RuntimeException
+ * @throws \Symfony\Component\Process\Exception\LogicException
+ * @throws \Symfony\Component\Process\Exception\InvalidArgumentException
+ */
+function releasePrepareCheckout(string $root, string $checkout, string $revision): void
+{
+    releaseProcess(['git', 'worktree', 'add', '--detach', $checkout, $revision], $root);
+    releaseProcess(['composer', 'remove', '--dev', '--no-update', '--no-plugins', 'infocyph/runwire'], $checkout);
+    releaseProcess(['composer', 'require', '--no-update', '--no-plugins', 'infocyph/runwire:5.0'], $checkout);
     releaseProcess([
         'composer',
         'install',
@@ -459,7 +493,7 @@ function releasePrepareBaseline(string $root, string $baselineDirectory): void
         '--prefer-dist',
         '--no-progress',
         '--classmap-authoritative',
-    ], $baselineDirectory, 240);
+    ], $checkout, 240);
 }
 
 /**

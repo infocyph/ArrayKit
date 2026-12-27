@@ -30,11 +30,7 @@ jobs:
       php_extensions: 'intl'
       integration_services: '[]'
       service_topologies: '{}'
-      benchmark_composer_script: "benchmark:representative"
-      benchmark_result_file: "build/release-candidate.json"
-      benchmark_baseline_file: "build/release-baseline.json"
-      benchmark_max_regression_percent: 2
-      benchmark_stable_environment: false
+      run_benchmark: false
     permissions:
       security-events: write
       actions: read
@@ -55,9 +51,47 @@ jobs:
       - name: Build documentation and reject warnings
         run: sphinx-build -b html -W --keep-going docs build/sphinx
 
+  representative-benchmark:
+    if: github.event_name != 'push' || !startsWith(github.ref, 'refs/tags/')
+    name: "Representative benchmark / PHP ${{ matrix.php }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ["8.4", "8.5", "8.6"]
+    env:
+      XDEBUG_MODE: off
+      ARRAYKIT_BENCHMARK_STABLE: '0'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          tools: composer:v2
+          extensions: opcache, intl
+          coverage: none
+      - name: Install benchmark tooling
+        run: composer install --no-interaction --prefer-dist --no-progress
+      - name: Run matched baseline, control and candidate comparisons
+        run: |
+          composer benchmark:representative
+          for result in baseline control candidate; do
+            composer ic:benchmark:validate "build/release-$result.json"
+          done
+          composer ic:benchmark:compare build/release-baseline.json build/release-control.json --max-regression=2
+          composer ic:benchmark:compare build/release-baseline.json build/release-candidate.json --max-regression=2
+      - uses: actions/upload-artifact@v7
+        with:
+          name: representative-benchmark-php-${{ matrix.php }}
+          path: build/release-*.json
+          if-no-files-found: error
+
   runwire-compat:
     if: github.event_name != 'push' || !startsWith(github.ref, 'refs/tags/')
-    name: "Runwire 4.0.1 / PHP ${{ matrix.php }}"
+    name: "Runwire 5.0 / PHP ${{ matrix.php }}"
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -76,8 +110,10 @@ jobs:
           extensions: opcache, intl
           ini-values: opcache.enable_cli=1
           coverage: none
-      - name: Install exact Runwire 4.0.1
-        run: composer require --dev "infocyph/runwire:4.0.1" --no-interaction --prefer-dist --no-progress
+      - name: Install exact Runwire 5.0
+        run: |
+          composer update --with infocyph/runwire:5.0 --no-interaction --prefer-dist --no-progress
+          composer show infocyph/runwire --format=json
       - name: Exercise lazy pipeline and host-owned coroutine lifecycle
         run: >-
           php vendor/bin/pest
@@ -87,7 +123,7 @@ jobs:
           tests/Feature/Release530BatchETest.php
           tests/Feature/Release530ReviewRegressionTest.php
           tests/Feature/Release530BatchFTest.php
-      - name: Exercise persistent worker with Runwire 4.0.1
+      - name: Exercise persistent worker with Runwire 5.0
         if: matrix.php == '8.5'
         run: |
           mkdir -p build
@@ -98,11 +134,11 @@ jobs:
             --max-growth-mb=16 \
             --report=build/runwire-worker-soak.json \
             -- php -d opcache.enable_cli=1 tests/Support/release530-persistent-worker.php
-      - name: Upload Runwire 4.0.1 worker-soak report
+      - name: Upload Runwire 5.0 worker-soak report
         if: always() && matrix.php == '8.5' && hashFiles('build/runwire-worker-soak.json') != ''
         uses: actions/upload-artifact@v7
         with:
-          name: runwire-4.0.1-php-${{ matrix.php }}-worker-soak
+          name: runwire-5.0-php-${{ matrix.php }}-worker-soak
           path: build/runwire-worker-soak.json
           if-no-files-found: error
           retention-days: 61
@@ -121,11 +157,15 @@ jobs:
         with:
           php-version: "8.5"
           tools: composer:v2
-          extensions: opcache, intl
+          extensions: opcache, intl, pdo_sqlite
           ini-values: opcache.enable_cli=1
           coverage: none
       - name: Install acceptance dependencies
         run: composer install --no-interaction --prefer-dist --no-progress
+      - name: Exercise exported package in standalone and Runwire consumers
+        run: bash tests/Support/check-composer-consumers.sh
+      - name: Compare parser and collection behavior and exercise DBLayer
+        run: bash tests/Support/check-external-consumer.sh
       - name: Run ArrayKit release acceptance tests
         run: >-
           php vendor/bin/pest

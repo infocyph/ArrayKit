@@ -18,6 +18,7 @@ Main methods:
 - ``create(array $values): static`` (static constructor)
 - ``fromArray(array $values): static`` (hydrate current instance)
 - ``hydrate(array $values, array $mapping = [], bool $coerce = false): static``
+- ``hydrateStrict(array $values, array $mapping = []): static``
 - ``hydrateNested(array $values, array $mapping = [], bool $coerce = false): static``
 - ``hydrateNestedGuarded(array $values, array $mapping = [], bool $coerce = false, int $maxDepth = 64, int $maxNodes = 100000): static``
 - ``toArray(): array`` (export public properties)
@@ -59,6 +60,32 @@ Incremental Hydration
     $user = new UserDTO();
     $user->fromArray(['name' => 'Bob']);
     $user->fromArray(['age' => 32]);
+
+Use ``hydrateStrict()`` for exact integer input with ordinary PHP typed
+assignment for other fields. An integer field accepts a native integer or
+an in-range decimal string with an optional sign and no leading zeroes.
+Nullable integer fields also accept ``null``. Unknown, static, non-public,
+dynamic, readonly, restricted-set and hooked properties raise
+``InvalidArgumentException``.
+Fields are assigned in input order. Earlier successful assignments persist
+if a later field fails. Use the DTO's constructor for readonly fields.
+
+For external input, choose the accepted fields first and validate them before
+creating a fresh object. Pass typed values explicitly to the constructor.
+For enum fields, check the scalar backing type and call the application's
+enum ``tryFrom()``. Export fields explicitly so adding a property to a DTO
+does not expose it in a public payload.
+
+.. code-block:: php
+
+    use Infocyph\ArrayKit\Array\ArrayShape;
+
+    $validate = ArrayShape::compile(['name' => 'string'], allowUnknown: false);
+    $fields = $validate(array_intersect_key($input, ['name' => true]));
+    $user = new readonly class ($fields['name']) {
+        public function __construct(public string $name) {}
+    };
+    $publicPayload = ['name' => $user->name];
 
 Bounded DTO Graphs
 ~~~~~~~~~~~~~~~~~~

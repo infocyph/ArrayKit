@@ -116,6 +116,21 @@ final readonly class ModuleProxy
     }
 
     /**
+     * @param array<array-key, mixed> $array
+     * @throws \BadMethodCallException
+     */
+    public function setSafe(
+        array &$array,
+        string $path,
+        mixed $value,
+        bool $overwrite = true,
+        int $maxDepth = 32,
+        int $maxNodes = 10000,
+    ): void {
+        $this->invoke('setSafe', [&$array, $path, $value, $overwrite, $maxDepth, $maxNodes]);
+    }
+
+    /**
      * @param array<int, mixed> $arguments
      * @throws \BadMethodCallException
      */

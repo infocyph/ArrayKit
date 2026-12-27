@@ -16,6 +16,8 @@ use UnexpectedValueException;
 /** @internal */
 trait BaseConfigTrait
 {
+    private const int MAX_CACHE_BYTES = 16 * 1024 * 1024;
+
     private const int MAX_READ_CACHE_ENTRIES = 1024;
 
     /**
@@ -132,6 +134,17 @@ trait BaseConfigTrait
 
         $this->flushReadCache();
         DotNotation::forget($this->items, $key);
+
+        return true;
+    }
+
+    public function forgetSnapshot(string $name = 'default'): bool
+    {
+        if (!isset($this->snapshots[$name])) {
+            return false;
+        }
+
+        unset($this->snapshots[$name]);
 
         return true;
     }
@@ -572,6 +585,16 @@ trait BaseConfigTrait
         return true;
     }
 
+    /** @throws \InvalidArgumentException|\UnexpectedValueException */
+    public function snapshotBounded(string $name, int $maxSnapshots): bool
+    {
+        if ($maxSnapshots < 1) {
+            throw new InvalidArgumentException('The snapshot limit must be positive.');
+        }
+
+        return (isset($this->snapshots[$name]) || count($this->snapshots) < $maxSnapshots) && $this->snapshot($name);
+    }
+
     /**
      * @throws \RuntimeException
      */
@@ -640,12 +663,13 @@ trait BaseConfigTrait
     /**
      * @throws \UnexpectedValueException
      */
-    protected function materializeCacheValue(mixed $value): mixed
+    protected function materializeCacheValue(#[\SensitiveParameter] mixed $value): mixed
     {
         $activeReferences = [];
         $activeObjects = [];
+        $remaining = ['nodes' => 100000, 'bytes' => self::MAX_CACHE_BYTES];
 
-        return $this->materializeCacheValueRecursive($value, $activeReferences, $activeObjects);
+        return $this->materializeCacheValueRecursive($value, $activeReferences, $activeObjects, $remaining, 256);
     }
 
     protected function missingValueMarker(): object
@@ -698,8 +722,12 @@ trait BaseConfigTrait
     /**
      * @throws \UnexpectedValueException
      */
-    protected function writeCacheFile(string $path, string $contents): bool
+    protected function writeCacheFile(string $path, #[\SensitiveParameter] string $contents): bool
     {
+        if (strlen($contents) > self::MAX_CACHE_BYTES) {
+            throw new UnexpectedValueException('Generated configuration cache exceeds the output byte limit.');
+        }
+
         try {
             if (token_get_all($contents, TOKEN_PARSE) === []) {
                 throw new UnexpectedValueException('Generated configuration cache is empty.');
@@ -728,6 +756,14 @@ trait BaseConfigTrait
         unlink($temporaryPath);
 
         return false;
+    }
+
+    /** @throws \UnexpectedValueException */
+    private static function chargeCacheString(#[\SensitiveParameter] mixed $value, int &$remaining): void
+    {
+        if (is_string($value) && ($remaining -= strlen($value)) < 0) {
+            throw new UnexpectedValueException('Compiled configuration exceeds the string byte limit.');
+        }
     }
 
     /** @param class-string<\BackedEnum> $enumClass */
@@ -768,39 +804,44 @@ trait BaseConfigTrait
      * @param array<array-key, mixed> $value
      * @param array<string, true> $activeReferences
      * @param array<int, true> $activeObjects
+     * @param array{nodes: int, bytes: int} $remaining
      * @return array<array-key, mixed>
      * @throws \UnexpectedValueException
      */
-    private function materializeCacheArray(array $value, array &$activeReferences, array &$activeObjects): array
-    {
+    private function materializeCacheArray(
+        #[\SensitiveParameter]
+        array $value,
+        array &$activeReferences,
+        array &$activeObjects,
+        array &$remaining,
+        int $depth,
+    ): array {
         $materialized = [];
         foreach ($value as $key => $entry) {
+            self::chargeCacheString($key, $remaining['bytes']);
+
             $reference = \ReflectionReference::fromArrayElement($value, $key);
-            if ($reference === null) {
-                $materialized[$key] = $this->materializeCacheValueRecursive(
-                    $entry,
-                    $activeReferences,
-                    $activeObjects,
-                );
+            $referenceId = $reference === null ? null : bin2hex($reference->getId());
+            if ($referenceId !== null) {
+                if (isset($activeReferences[$referenceId])) {
+                    throw new UnexpectedValueException('Compiled configuration contains a cyclic array reference.');
+                }
 
-                continue;
+                $activeReferences[$referenceId] = true;
             }
-
-            $referenceId = bin2hex($reference->getId());
-            if (isset($activeReferences[$referenceId])) {
-                throw new UnexpectedValueException('Compiled configuration contains a cyclic array reference.');
-            }
-
-            $activeReferences[$referenceId] = true;
 
             try {
                 $materialized[$key] = $this->materializeCacheValueRecursive(
                     $entry,
                     $activeReferences,
                     $activeObjects,
+                    $remaining,
+                    $depth - 1,
                 );
             } finally {
-                unset($activeReferences[$referenceId]);
+                if ($referenceId !== null) {
+                    unset($activeReferences[$referenceId]);
+                }
             }
         }
 
@@ -810,13 +851,23 @@ trait BaseConfigTrait
     /**
      * @param array<string, true> $activeReferences
      * @param array<int, true> $activeObjects
+     * @param array{nodes: int, bytes: int} $remaining
      * @throws \UnexpectedValueException
      */
     private function materializeCacheValueRecursive(
+        #[\SensitiveParameter]
         mixed $value,
         array &$activeReferences,
         array &$activeObjects,
+        array &$remaining,
+        int $depth,
     ): mixed {
+        if ($depth < 1 || --$remaining['nodes'] < 0) {
+            throw new UnexpectedValueException('Compiled configuration exceeds the traversal limits.');
+        }
+
+        self::chargeCacheString($value, $remaining['bytes']);
+
         if ($value instanceof EnvReference || $value instanceof \Closure) {
             $objectId = spl_object_id($value);
             if (isset($activeObjects[$objectId])) {
@@ -828,7 +879,7 @@ trait BaseConfigTrait
             try {
                 $resolved = $value instanceof EnvReference ? $value->resolve() : $value();
 
-                return $this->materializeCacheValueRecursive($resolved, $activeReferences, $activeObjects);
+                return $this->materializeCacheValueRecursive($resolved, $activeReferences, $activeObjects, $remaining, $depth - 1);
             } finally {
                 unset($activeObjects[$objectId]);
             }
@@ -839,7 +890,7 @@ trait BaseConfigTrait
         }
 
         if (is_array($value)) {
-            return $this->materializeCacheArray($value, $activeReferences, $activeObjects);
+            return $this->materializeCacheArray($value, $activeReferences, $activeObjects, $remaining, $depth);
         }
 
         throw new UnexpectedValueException(

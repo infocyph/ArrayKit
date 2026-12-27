@@ -100,19 +100,35 @@ ENV))->toBe([
 });
 
 it('rejects malformed dotenv entries', function () {
-    expect(fn () => EnvParser::parse('1INVALID=value'))->toThrow(UnexpectedValueException::class)
-        ->and(fn () => EnvParser::parse('BROKEN="value'))->toThrow(UnexpectedValueException::class)
-        ->and(fn () => EnvParser::parse('BROKEN="value" extra'))->toThrow(UnexpectedValueException::class)
-        ->and(fn () => EnvParser::parse('SPACED=needs quotes'))->toThrow(UnexpectedValueException::class)
-        ->and(fn () => EnvParser::parse("BAD=\0value"))->toThrow(UnexpectedValueException::class)
-        ->and(fn () => EnvParser::parse("\xEF\xBB\xBFBAD=value"))->toThrow(UnexpectedValueException::class)
-        ->and(fn () => EnvParser::parse('BROKEN=${APP_NAME'))->toThrow(UnexpectedValueException::class);
+    expect(fn() => EnvParser::parse('1INVALID=value'))->toThrow(UnexpectedValueException::class)
+        ->and(fn() => EnvParser::parse('BROKEN="value'))->toThrow(UnexpectedValueException::class)
+        ->and(fn() => EnvParser::parse('BROKEN="value" extra'))->toThrow(UnexpectedValueException::class)
+        ->and(fn() => EnvParser::parse('SPACED=needs quotes'))->toThrow(UnexpectedValueException::class)
+        ->and(fn() => EnvParser::parse("BAD=\0value"))->toThrow(UnexpectedValueException::class)
+        ->and(fn() => EnvParser::parse("\xEF\xBB\xBFBAD=value"))->toThrow(UnexpectedValueException::class)
+        ->and(fn() => EnvParser::parse('BROKEN=${APP_NAME'))->toThrow(UnexpectedValueException::class);
+});
+
+it('redacts dotenv values from exception arguments when PHP captures them', function () {
+    $previous = ini_get('zend.exception_ignore_args');
+    ini_set('zend.exception_ignore_args', '0');
+
+    try {
+        EnvParser::parse('VALUE="arraykit-secret-marker');
+
+        throw new LogicException('Expected an invalid dotenv entry.');
+    } catch (UnexpectedValueException $error) {
+        expect($error->getMessage())->toBe('Unclosed quoted environment value.')
+            ->and(json_encode($error->getTrace(), JSON_THROW_ON_ERROR))->not->toContain('arraykit-secret-marker');
+    } finally {
+        ini_set('zend.exception_ignore_args', $previous === false ? '1' : $previous);
+    }
 });
 
 it('rejects unsafe bytes from iterable dotenv input', function () {
-    expect(fn () => EnvParser::parseLines(["\xEF\xBB\xBFAPP_NAME=ArrayKit"]))
+    expect(fn() => EnvParser::parseLines(["\xEF\xBB\xBFAPP_NAME=ArrayKit"]))
         ->toThrow(UnexpectedValueException::class)
-        ->and(fn () => EnvParser::parseLines(["APP_NAME=Array\0Kit"]))
+        ->and(fn() => EnvParser::parseLines(["APP_NAME=Array\0Kit"]))
         ->toThrow(UnexpectedValueException::class);
 });
 
@@ -120,19 +136,81 @@ it('rejects circular dotenv variable references', function () {
     $_ENV['A'] = 'external';
 
     try {
-        expect(fn () => EnvParser::parse("A=\$B\nB=\$A\n"))->toThrow(UnexpectedValueException::class)
-            ->and(fn () => EnvParser::parse('A=$A'))->toThrow(UnexpectedValueException::class);
+        expect(fn() => EnvParser::parse("A=\$B\nB=\$A\n"))->toThrow(UnexpectedValueException::class)
+            ->and(fn() => EnvParser::parse('A=$A'))->toThrow(UnexpectedValueException::class);
     } finally {
         unset($_ENV['A']);
     }
 });
 
+it('bounds dotenv input bytes and stops pulling an oversized line iterable', function () {
+    $twoMiB = 2 * 1024 * 1024;
+    $read = 0;
+    $lines = static function () use (&$read, $twoMiB): Generator {
+        $read++;
+        yield '#' . str_repeat('x', $twoMiB - 1);
+        $read++;
+        yield '# over the input limit';
+        $read++;
+        yield 'UNREACHED=value';
+    };
+
+    expect(EnvParser::parseRaw('#' . str_repeat('x', $twoMiB - 1)))->toBe([])
+        ->and(fn() => EnvParser::parseRaw('#' . str_repeat('x', $twoMiB)))
+        ->toThrow(UnexpectedValueException::class, 'exceeds 2 MiB')
+        ->and(fn() => EnvParser::parseLines($lines()))
+        ->toThrow(UnexpectedValueException::class, 'exceeds 2 MiB')
+        ->and($read)->toBe(2);
+});
+
+it('bounds dotenv line count and distinct declarations before expansion', function () {
+    $entries = static function (): Generator {
+        for ($index = 0; $index <= 8192; $index++) {
+            yield "ENTRY_{$index}=yes";
+        }
+    };
+
+    expect(fn() => EnvParser::parseLinesRaw($entries()))
+        ->toThrow(UnexpectedValueException::class, '8192 distinct variables')
+        ->and(fn() => EnvParser::parse(str_repeat("#\n", 16385)))
+        ->toThrow(UnexpectedValueException::class, '16384 physical lines');
+});
+
+it('rejects acyclic depth and amplification before returning dotenv values', function () {
+    $chain = '';
+    for ($index = 0; $index < 64; $index++) {
+        $chain .= "LEVEL_{$index}=\$LEVEL_" . ($index + 1) . "\n";
+    }
+    $chain .= 'LEVEL_64=terminal';
+
+    $dag = "BLOCK_0=xx\n";
+    for ($index = 1; $index <= 20; $index++) {
+        $previous = '${BLOCK_' . ($index - 1) . '}';
+        $dag .= "BLOCK_{$index}={$previous}{$previous}\n";
+    }
+
+    expect(fn() => EnvParser::parse($chain))
+        ->toThrow(UnexpectedValueException::class, '64 nested values')
+        ->and(fn() => EnvParser::parse($dag))
+        ->toThrow(UnexpectedValueException::class, '1 MiB for a single value');
+});
+
+it('bounds aggregate dotenv expansion across individually valid values', function () {
+    $input = 'SEED=' . str_repeat('s', 1024 * 1024) . "\n";
+    for ($index = 1; $index <= 8; $index++) {
+        $input .= "COPY_{$index}=\$SEED\n";
+    }
+
+    expect(fn() => EnvParser::parse($input))
+        ->toThrow(UnexpectedValueException::class, '8 MiB of aggregate output');
+});
+
 it('loads and merges dotenv files into config', function () {
-    $path = sys_get_temp_dir().DIRECTORY_SEPARATOR.'arraykit-env-'.uniqid('', true).'.env';
+    $path = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'arraykit-env-' . uniqid('', true) . '.env';
     file_put_contents($path, "APP_NAME=ArrayKit\nAPP_ENV=local\n");
 
     try {
-        $config = new Config;
+        $config = new Config();
 
         expect($config->loadEnvFile($path))->toBeTrue()
             ->and($config->get('APP_NAME'))->toBe('ArrayKit')

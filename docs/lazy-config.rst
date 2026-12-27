@@ -71,6 +71,7 @@ Cache behavior:
 
 - ``namespaceCache()`` configures an optional generated-cache root.
 - ``warmNamespaceCache()`` builds a complete hidden generation and atomically switches ``.arraykit-generation`` only after publication succeeds.
+- All staged namespace files must load successfully before activation. If a partial warm-up carries a corrupt namespace, the current generation stays active. Rebuild or flush the affected namespace from a trusted source.
 - Each generation contains one file per cached namespace plus ``.arraykit-flat.php`` for exact scalar/null leaves.
 - Exact-key scalar reads may use the flat index without materializing the namespace.
 - Structural, wildcard, and namespace reads use the same pinned immutable generation as exact reads.

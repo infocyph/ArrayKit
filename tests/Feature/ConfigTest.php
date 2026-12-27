@@ -11,8 +11,9 @@ use InvalidArgumentException;
 use OutOfBoundsException;
 use ReflectionProperty;
 use RuntimeException;
+use UnexpectedValueException;
 
-$config = new Config;
+$config = new Config();
 
 it('can load an array into config', function () use ($config) {
     $success = $config->loadArray(['app' => ['name' => 'ArrayKit']]);
@@ -38,7 +39,7 @@ it('checks if a config key exists', function () use ($config) {
 });
 
 it('supports replace and reload operations', function () {
-    $cfg = new Config;
+    $cfg = new Config();
     $cfg->loadArray(['app' => ['name' => 'ArrayKit']]);
 
     $cfg->replace(['app' => ['name' => 'ArrayKitX']]);
@@ -50,7 +51,7 @@ it('supports replace and reload operations', function () {
 });
 
 it('supports getOrFail for required keys', function () {
-    $cfg = new Config;
+    $cfg = new Config();
     $cfg->loadArray(['app' => ['name' => 'ArrayKit']]);
 
     expect($cfg->getOrFail('app.name'))->toBe('ArrayKit')
@@ -58,7 +59,7 @@ it('supports getOrFail for required keys', function () {
 });
 
 it('validates every required key in bulk getOrFail calls', function () {
-    $cfg = new Config;
+    $cfg = new Config();
     $cfg->loadArray(['app' => ['name' => 'ArrayKit', 'nullable' => null]]);
 
     expect($cfg->getOrFail(['app.name', 'app.nullable']))->toBe([
@@ -69,19 +70,19 @@ it('validates every required key in bulk getOrFail calls', function () {
 });
 
 it('appends and prepends only to missing or array config values', function () {
-    $cfg = new Config;
+    $cfg = new Config();
     $cfg->append('plugins', 'cache');
     $cfg->prepend('plugins', 'auth');
     $cfg->set('scalar', 'value');
 
     expect($cfg->get('plugins'))->toBe(['auth', 'cache'])
-        ->and(fn () => $cfg->append('scalar', 'lost'))->toThrow(InvalidArgumentException::class)
-        ->and(fn () => $cfg->prepend('scalar', 'lost'))->toThrow(InvalidArgumentException::class)
+        ->and(fn() => $cfg->append('scalar', 'lost'))->toThrow(InvalidArgumentException::class)
+        ->and(fn() => $cfg->prepend('scalar', 'lost'))->toThrow(InvalidArgumentException::class)
         ->and($cfg->get('scalar'))->toBe('value');
 });
 
 it('supports typed getters with default fallbacks', function () {
-    $cfg = new Config;
+    $cfg = new Config();
     $cfg->loadArray([
         'app' => ['name' => 'ArrayKit', 'debug' => true],
         'port' => 8080,
@@ -99,7 +100,7 @@ it('supports typed getters with default fallbacks', function () {
 });
 
 it('supports merge/overlay/snapshot/restore/changed/readonly', function () {
-    $cfg = new Config;
+    $cfg = new Config();
     $cfg->loadArray(['db' => ['host' => 'localhost', 'port' => 3306]]);
     $cfg->snapshot('baseline');
 
@@ -119,11 +120,49 @@ it('supports merge/overlay/snapshot/restore/changed/readonly', function () {
 
     $cfg->readonly();
     expect($cfg->isReadonly())->toBeTrue()
-        ->and(fn () => $cfg->set('db.host', '127.0.0.1'))->toThrow(\RuntimeException::class);
+        ->and(fn() => $cfg->set('db.host', '127.0.0.1'))->toThrow(\RuntimeException::class);
+});
+
+it('bounds named snapshots and lets callers release them without replacing a valid snapshot', function () {
+    $config = new Config();
+    $config->loadArray(['value' => 1]);
+    expect($config->snapshotBounded('saved', 1))->toBeTrue();
+
+    $config->set('value', 2);
+    expect($config->snapshotBounded('overflow', 1))->toBeFalse()
+        ->and($config->restore('saved'))->toBeTrue()
+        ->and($config->get('value'))->toBe(1)
+        ->and($config->forgetSnapshot('saved'))->toBeTrue()
+        ->and($config->restore('saved'))->toBeFalse()
+        ->and($config->snapshotBounded('next', 1))->toBeTrue();
+});
+
+it('rejects expanding config cache graphs without replacing the export', function () {
+    $cache = tempnam(sys_get_temp_dir(), 'arraykit-config-bound-');
+    if ($cache === false) {
+        throw new RuntimeException('Unable to allocate a configuration cache fixture.');
+    }
+    $config = new Config();
+    $config->loadArray(['value' => 1]);
+
+    try {
+        $config->exportCache($cache);
+        $before = file_get_contents($cache);
+        $tree = ['value' => true];
+        for ($depth = 0; $depth < 18; $depth++) {
+            $tree = [$tree, $tree];
+        }
+
+        $config->set('tree', $tree);
+        expect(fn() => $config->exportCache($cache))->toThrow(UnexpectedValueException::class, 'traversal limits')
+            ->and(file_get_contents($cache))->toBe($before);
+    } finally {
+        unlink($cache);
+    }
 });
 
 it('supports getEnum for backed enums', function () {
-    $cfg = new Config;
+    $cfg = new Config();
     $cfg->loadArray(['app' => ['mode' => 'prod']]);
 
     expect($cfg->getEnum('app.mode', ConfigMode::class))->toBe(ConfigMode::Prod)
@@ -131,18 +170,18 @@ it('supports getEnum for backed enums', function () {
 });
 
 it('supports compiled config cache export and reload', function () {
-    $cfg = new Config;
+    $cfg = new Config();
     $cfg->loadArray([
         'app' => ['name' => 'ArrayKit'],
         'db' => ['host' => 'localhost'],
     ]);
 
-    $cachePath = sys_get_temp_dir().DIRECTORY_SEPARATOR.'arraykit-config-cache-'.uniqid('', true).'.php';
+    $cachePath = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'arraykit-config-cache-' . uniqid('', true) . '.php';
 
     try {
         expect($cfg->exportCache($cachePath))->toBeTrue();
 
-        $loaded = new Config;
+        $loaded = new Config();
         expect($loaded->loadCache($cachePath))->toBeTrue()
             ->and($loaded->get('app.name'))->toBe('ArrayKit')
             ->and($loaded->get('db.host'))->toBe('localhost');
@@ -159,23 +198,23 @@ it('supports compiled config cache export and reload', function () {
 it('materializes environment references and closures when exporting cache', function () {
     $_ENV['ARRAYKIT_CACHE_HOST'] = 'cache.internal';
 
-    $cfg = new Config;
+    $cfg = new Config();
     $cfg->loadArray([
         'db' => [
             'host' => Environment::ref('ARRAYKIT_CACHE_HOST', 'localhost'),
-            'port' => fn (): int => 5432,
+            'port' => fn(): int => 5432,
             'missing' => Environment::ref('ARRAYKIT_CACHE_MISSING', 'fallback'),
         ],
     ]);
 
-    $cachePath = sys_get_temp_dir().DIRECTORY_SEPARATOR.'arraykit-config-cache-'.uniqid('', true).'.php';
+    $cachePath = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'arraykit-config-cache-' . uniqid('', true) . '.php';
 
     try {
         expect($cfg->exportCache($cachePath))->toBeTrue();
 
         unset($_ENV['ARRAYKIT_CACHE_HOST']);
 
-        $loaded = new Config;
+        $loaded = new Config();
         expect($loaded->loadCache($cachePath))->toBeTrue()
             ->and($loaded->get('db.host'))->toBe('cache.internal')
             ->and($loaded->get('db.port'))->toBe(5432)
@@ -189,7 +228,7 @@ it('materializes environment references and closures when exporting cache', func
 });
 
 it('memoizes reads without returning stale values after mutation', function () {
-    $cfg = new Config;
+    $cfg = new Config();
     $cfg->loadArray(['app' => ['name' => 'ArrayKit']]);
 
     expect($cfg->readCacheEnabled())->toBeTrue()
@@ -203,7 +242,7 @@ it('memoizes reads without returning stale values after mutation', function () {
 });
 
 it('bypasses memoization for direct top-level reads', function () {
-    $cfg = new Config;
+    $cfg = new Config();
     $cfg->loadArray([
         'debug' => false,
         'zero' => 0,
@@ -226,7 +265,7 @@ it('bypasses memoization for direct top-level reads', function () {
 });
 
 it('invalidates memoized nested reads after every mutation family', function () {
-    $cfg = new Config;
+    $cfg = new Config();
     $cfg->loadArray(['app' => ['value' => 1]]);
 
     expect($cfg->get('app.value'))->toBe(1);
@@ -263,10 +302,10 @@ it('invalidates memoized nested reads after every mutation family', function () 
 });
 
 it('bounds the in-memory read cache for long-running processes', function () {
-    $cfg = new Config;
+    $cfg = new Config();
 
     for ($index = 0; $index < 2048; $index++) {
-        $cfg->get('missing.'.$index);
+        $cfg->get('missing.' . $index);
     }
 
     $cache = new ReflectionProperty($cfg, 'resolvedValueCache')->getValue($cfg);

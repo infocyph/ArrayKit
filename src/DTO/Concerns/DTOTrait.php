@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Infocyph\ArrayKit\DTO\Concerns;
 
 use Infocyph\ArrayKit\DTO\DTOGraphGuard;
+use InvalidArgumentException;
 use ReflectionNamedType;
 use ReflectionObject;
 use ReflectionProperty;
@@ -102,6 +103,40 @@ trait DTOTrait
     }
 
     /**
+     * Hydrate declared public writable properties and accept exact decimal strings for integer fields.
+     *
+     * @param array<array-key, mixed> $values
+     * @param array<string, string> $mapping
+     * @throws \InvalidArgumentException
+     * @throws \TypeError
+     */
+    public function hydrateStrict(array $values, array $mapping = []): static
+    {
+        foreach (array_keys($values) as $key) {
+            $name = is_string($key) ? ($mapping[$key] ?? $key) : '';
+            $property = property_exists($this, $name) ? new ReflectionProperty($this, $name) : null;
+            if (
+                $property === null || !$property->isPublic() || $property->isStatic()
+                || !$property->isDefault() || $property->isReadOnly() || $property->hasHooks()
+                || $property->isPrivateSet() || $property->isProtectedSet()
+            ) {
+                throw new InvalidArgumentException('Strict hydration requires a declared public writable property without hooks.');
+            }
+
+            $type = $property->getType();
+            $this->assignProperty(
+                $name,
+                $type instanceof ReflectionNamedType && $type->getName() === 'int'
+                    ? self::exactInteger($values[$key], $type->allowsNull())
+                    : $values[$key],
+                false,
+            );
+        }
+
+        return $this;
+    }
+
+    /**
      * @param array<array-key, mixed> $values
      * @param array<string, string> $mapping
      */
@@ -153,6 +188,23 @@ trait DTOTrait
     public function toArrayDeepGuarded(int $maxDepth = 64, int $maxNodes = 100000): array
     {
         return DTOGraphGuard::export($this, $maxDepth, $maxNodes);
+    }
+
+    /** @throws \InvalidArgumentException */
+    private static function exactInteger(mixed $value, bool $nullable): ?int
+    {
+        if (is_int($value) || ($nullable && $value === null)) {
+            return $value;
+        }
+
+        if (is_string($value) && preg_match('/^[+-]?(?:0|[1-9][0-9]*)$/D', $value) === 1) {
+            $integer = filter_var($value, FILTER_VALIDATE_INT);
+            if (is_int($integer)) {
+                return $integer;
+            }
+        }
+
+        throw new InvalidArgumentException('Strict integer hydration requires an in-range decimal integer.');
     }
 
     private function assignProperty(string $property, mixed $value, bool $coerce): void

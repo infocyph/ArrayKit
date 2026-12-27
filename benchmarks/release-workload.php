@@ -5,11 +5,15 @@ declare(strict_types=1);
 namespace Infocyph\ArrayKit\Benchmarks;
 
 use Infocyph\ArrayKit\Array\ArrayMulti;
+use Infocyph\ArrayKit\Array\ArrayShape;
 use Infocyph\ArrayKit\Array\ArraySingle;
 use Infocyph\ArrayKit\Array\DotNotation;
 use Infocyph\ArrayKit\Collection\LazyCollection;
 use Infocyph\ArrayKit\Config\Config;
+use Infocyph\ArrayKit\Config\EnvParser;
 use Infocyph\ArrayKit\Config\LazyFileConfig;
+use Infocyph\Runwire\RequestContext;
+use Infocyph\Runwire\RuntimeContext;
 use RuntimeException;
 
 $workload = $argv[1] ?? null;
@@ -35,6 +39,17 @@ $operation = match ($workload) {
     'dot-config' => releaseDotConfigWorkload(),
     'config-snapshot' => releaseConfigSnapshotWorkload(),
     'lazy-array' => releaseLazyArrayWorkload(),
+    'lazy-bound' => releaseLazyArrayWorkload(bound: true),
+    'shape' => static function (): void {
+        if (ArrayShape::require(['id' => 1, 'labels' => ['active']], ['id' => 'int', 'labels' => 'list<string>'])['id'] !== 1) {
+            throw new RuntimeException('Shape workload returned incorrect output.');
+        }
+    },
+    'dotenv' => static function (): void {
+        if (EnvParser::parse("PREFIX=api\nSERVICE=\${PREFIX}-prod\n") !== ['PREFIX' => 'api', 'SERVICE' => 'api-prod']) {
+            throw new RuntimeException('Dotenv workload returned incorrect output.');
+        }
+    },
     'lazy-file-cold' => releaseLazyFileColdWorkload($temporaryDirectories),
     'lazy-file-generated' => releaseLazyFileGeneratedWorkload($temporaryDirectories),
     default => throw new RuntimeException('Unknown release benchmark workload: ' . $workload),
@@ -68,6 +83,7 @@ $elapsedSeconds = max((hrtime(true) - $startedAt) / 1_000_000_000, 0.000001);
 $usageAfter = getrusage();
 $cpuSeconds = releaseCpuSeconds($usageAfter) - releaseCpuSeconds($usageBefore);
 $memoryAfter = memory_get_usage(true);
+$rss = is_int($usageAfter['ru_maxrss'] ?? null) ? $usageAfter['ru_maxrss'] : 0;
 
 foreach ($temporaryDirectories as $directory) {
     releaseRemoveDirectory($directory);
@@ -84,6 +100,9 @@ fwrite(STDOUT, json_encode([
     'memory_initial_mb' => $memoryBefore / 1_048_576,
     'memory_final_mb' => $memoryAfter / 1_048_576,
     'memory_peak_mb' => memory_get_peak_usage(true) / 1_048_576,
+    'rss_peak_mb' => $rss / (PHP_OS_FAMILY === 'Darwin' ? 1_048_576 : 1024),
+    'files_loaded' => count(get_included_files()),
+    'classes_loaded' => count(get_declared_classes()),
 ], JSON_THROW_ON_ERROR) . PHP_EOL);
 
 /**
@@ -211,18 +230,30 @@ function releaseDotConfigWorkload(): \Closure
 /**
  * @return \Closure(): void
  */
-function releaseLazyArrayWorkload(): \Closure
+function releaseLazyArrayWorkload(bool $bound = false): \Closure
 {
     $values = range(1, 256);
+    $expected = range(6, 384, 6);
+    $runtime = $bound ? RuntimeContext::standalone() : null;
 
-    return static function () use ($values): void {
-        $result = LazyCollection::from($values)
-            ->mapLazy(static fn(int $value): int => $value * 2)
-            ->filterLazy(static fn(int $value): bool => ($value % 3) === 0)
-            ->take(64)
-            ->all();
+    return static function () use ($values, $expected, $runtime): void {
+        $collection = LazyCollection::from($values);
+        $request = $runtime === null ? null : RequestContext::create($runtime);
+        if ($runtime !== null) {
+            $collection = $collection->withRunwire($runtime, $request);
+        }
 
-        if (count($result) !== 64) {
+        try {
+            $result = $collection
+                ->mapLazy(static fn(int $value): int => $value * 2)
+                ->filterLazy(static fn(int $value): bool => ($value % 3) === 0)
+                ->take(64)
+                ->all();
+        } finally {
+            $request?->complete();
+        }
+
+        if (array_values($result) !== $expected) {
             throw new RuntimeException('Lazy array release workload returned invalid data.');
         }
     };

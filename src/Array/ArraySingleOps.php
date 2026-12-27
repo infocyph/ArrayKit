@@ -55,53 +55,6 @@ final class ArraySingleOps
 
     /**
      * @param array<array-key, mixed> $array
-     * @param array<array-key, mixed> $needles
-     */
-    public static function containsAll(array $array, array $needles, bool $strict): bool
-    {
-        return ArrayValueSetOps::containsAll($array, $needles, $strict);
-    }
-
-    /**
-     * @param array<array-key, mixed> $array
-     * @param array<array-key, mixed> $needles
-     */
-    public static function containsAny(array $array, array $needles, bool $strict): bool
-    {
-        return ArrayValueSetOps::containsAny($array, $needles, $strict);
-    }
-
-    /**
-     * @param array<array-key, mixed> $array
-     * @param array<array-key, mixed> $values
-     * @return array<array-key, mixed>
-     */
-    public static function diff(array $array, array $values, bool $strict): array
-    {
-        return ArrayValueSetOps::diff($array, $values, $strict);
-    }
-
-    /**
-     * @param array<array-key, mixed> $array
-     * @return array<array-key, mixed>
-     */
-    public static function duplicates(array $array, bool $strict): array
-    {
-        return ArrayValueSetOps::duplicates($array, $strict);
-    }
-
-    /**
-     * @param array<array-key, mixed> $array
-     * @param array<array-key, mixed> $values
-     * @return array<array-key, mixed>
-     */
-    public static function intersect(array $array, array $values, bool $strict): array
-    {
-        return ArrayValueSetOps::intersect($array, $values, $strict);
-    }
-
-    /**
-     * @param array<array-key, mixed> $array
      */
     public static function max(array $array): float|int|null
     {
@@ -149,37 +102,6 @@ final class ArraySingleOps
     }
 
     /**
-     * @param array<array-key, mixed> $left
-     * @param array<array-key, mixed> $right
-     */
-    public static function same(array $left, array $right, bool $strict): bool
-    {
-        return ArrayValueSetOps::same($left, $right, $strict);
-    }
-
-    /**
-     * @param array<array-key, mixed> $left
-     * @param array<array-key, mixed> $right
-     * @return array<int, mixed>
-     */
-    public static function symmetricDiff(array $left, array $right, bool $strict): array
-    {
-        return array_values([
-            ...self::diff($left, $right, $strict),
-            ...self::diff($right, $left, $strict),
-        ]);
-    }
-
-    /**
-     * @param array<array-key, mixed> $array
-     * @return array<array-key, mixed>
-     */
-    public static function unique(array $array, bool $strict): array
-    {
-        return ArrayValueSetOps::unique($array, $strict);
-    }
-
-    /**
      * @param array<array-key, mixed> $array
      * @return array<array-key, mixed>
      */
@@ -198,17 +120,12 @@ final class ArraySingleOps
         }
 
         foreach ($array as $key => $value) {
-            if ((bool) self::invokeValueCallback($callback, $value, $key)) {
+            if ((bool) $callback($value, $key)) {
                 $results[$key] = $value;
             }
         }
 
         return $results;
-    }
-
-    private static function invokeValueCallback(callable $callback, mixed $value, int|string $key): mixed
-    {
-        return $callback($value, $key);
     }
 
     /**

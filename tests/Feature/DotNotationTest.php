@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Infocyph\ArrayKit\Array\DotNotation;
+use Infocyph\ArrayKit\ArrayKit;
 
 it('flattens a multi-level array into dot notation', function () {
     $source = ['user' => ['name' => 'Alice', 'roles' => ['admin', 'editor']]];
@@ -12,6 +13,51 @@ it('flattens a multi-level array into dot notation', function () {
         'user.roles.0' => 'admin',
         'user.roles.1' => 'editor',
     ]);
+});
+
+it('compiles reusable array-only paths with literal keys and traversal limits', function () {
+    $read = DotNotation::compile('a\\.b.*.value', maxDepth: 3, maxNodes: 8);
+
+    expect($read(['a.b' => [['value' => null], []]], 'missing'))->toBe([null, 'missing'])
+        ->and($read(['a.b' => [['value' => 5]]]))->toBe([5])
+        ->and(fn(): mixed => $read(['a.b' => array_fill(0, 6, ['value' => 1])]))
+        ->toThrow(RuntimeException::class, 'max node count')
+        ->and(fn() => DotNotation::compile('a.b.c', maxDepth: 2))
+        ->toThrow(InvalidArgumentException::class, 'depth')
+        ->and(fn() => DotNotation::compile(str_repeat('a', 4097)))
+        ->toThrow(InvalidArgumentException::class, '4096 bytes');
+});
+
+it('preflights guarded wildcard writes before mutating arrays', function () {
+    $data = ['rows' => [['value' => 1], ['value' => 2]]];
+
+    expect(function () use (&$data): void {
+        DotNotation::setSafe($data, 'rows.*.value', 8, maxNodes: 4);
+    })
+        ->toThrow(RuntimeException::class, 'max node count')
+        ->and($data)->toBe(['rows' => [['value' => 1], ['value' => 2]]]);
+
+    ArrayKit::dot()->setSafe($data, 'rows.*.value', 8, maxNodes: 5);
+    expect($data)->toBe(['rows' => [['value' => 8], ['value' => 8]]]);
+});
+
+it('rejects guarded writes through objects and aliases before editing earlier matches', function () {
+    $alias = ['value' => 2];
+    $rows = [['value' => 1], &$alias];
+    $object = new \stdClass();
+    $objectRows = [['value' => 1], $object];
+
+    expect(function () use (&$rows): void {
+        DotNotation::setSafe($rows, '*.value', 0);
+    })
+        ->toThrow(RuntimeException::class, 'referenced slots')
+        ->and(function () use (&$objectRows): void {
+            DotNotation::setSafe($objectRows, '*.value', 0);
+        })
+        ->toThrow(RuntimeException::class, 'array branches')
+        ->and($rows[0])->toBe(['value' => 1])
+        ->and($alias)->toBe(['value' => 2])
+        ->and($objectRows[0])->toBe(['value' => 1]);
 });
 
 it('expands a dot-notation array back to nested structure', function () {
@@ -44,12 +90,11 @@ it('round trips literal path-control characters through flatten and expand', fun
 });
 
 it('writes only to supported object properties', function () {
-    $object = new class
-    {
+    $object = new class {
+        public readonly string $identifier;
+
         /** @var array<string, mixed> */
         public array $profile = [];
-
-        public readonly string $identifier;
 
         private string $secret = 'hidden';
 
@@ -63,7 +108,7 @@ it('writes only to supported object properties', function () {
             return $this->secret;
         }
     };
-    $target = ['object' => $object, 'dynamic' => new stdClass];
+    $target = ['object' => $object, 'dynamic' => new stdClass()];
 
     DotNotation::set($target, 'object.profile.name', 'Ada');
     DotNotation::set($target, 'dynamic.created', true);
@@ -74,11 +119,11 @@ it('writes only to supported object properties', function () {
     }
     expect($object->profile)->toBe(['name' => 'Ada'])
         ->and($dynamic->created)->toBeTrue()
-        ->and(fn () => DotNotation::set($target, 'object.secret', 'visible'))
+        ->and(fn() => DotNotation::set($target, 'object.secret', 'visible'))
         ->toThrow(InvalidArgumentException::class)
-        ->and(fn () => DotNotation::set($target, 'object.missing', 'value'))
+        ->and(fn() => DotNotation::set($target, 'object.missing', 'value'))
         ->toThrow(InvalidArgumentException::class)
-        ->and(fn () => DotNotation::set($target, 'object.identifier', 'changed'))
+        ->and(fn() => DotNotation::set($target, 'object.identifier', 'changed'))
         ->toThrow(InvalidArgumentException::class)
         ->and($object->secret())->toBe('hidden');
 });
@@ -490,7 +535,7 @@ it('retrieves a string value with string()', function () {
 
 it('throws exception in string() if value is not string', function () {
     $data = ['key' => 123];
-    expect(fn () => DotNotation::string($data, 'key'))->toThrow(InvalidArgumentException::class);
+    expect(fn() => DotNotation::string($data, 'key'))->toThrow(InvalidArgumentException::class);
 });
 
 it('retrieves an integer value with integer()', function () {
@@ -500,7 +545,7 @@ it('retrieves an integer value with integer()', function () {
 
 it('throws exception in integer() if value is not int', function () {
     $data = ['key' => '42'];
-    expect(fn () => DotNotation::integer($data, 'key'))->toThrow(InvalidArgumentException::class);
+    expect(fn() => DotNotation::integer($data, 'key'))->toThrow(InvalidArgumentException::class);
 });
 
 it('retrieves a float value with float()', function () {
@@ -510,7 +555,7 @@ it('retrieves a float value with float()', function () {
 
 it('throws exception in float() if value is not float', function () {
     $data = ['key' => '3.14'];
-    expect(fn () => DotNotation::float($data, 'key'))->toThrow(InvalidArgumentException::class);
+    expect(fn() => DotNotation::float($data, 'key'))->toThrow(InvalidArgumentException::class);
 });
 
 it('retrieves a boolean value with boolean()', function () {
@@ -520,7 +565,7 @@ it('retrieves a boolean value with boolean()', function () {
 
 it('throws exception in boolean() if value is not bool', function () {
     $data = ['key' => 'true'];
-    expect(fn () => DotNotation::boolean($data, 'key'))->toThrow(InvalidArgumentException::class);
+    expect(fn() => DotNotation::boolean($data, 'key'))->toThrow(InvalidArgumentException::class);
 });
 
 it('retrieves an array value with arrayValue()', function () {
@@ -530,7 +575,7 @@ it('retrieves an array value with arrayValue()', function () {
 
 it('throws exception in arrayValue() if value is not array', function () {
     $data = ['key' => 'not an array'];
-    expect(fn () => DotNotation::arrayValue($data, 'key'))->toThrow(InvalidArgumentException::class);
+    expect(fn() => DotNotation::arrayValue($data, 'key'))->toThrow(InvalidArgumentException::class);
 });
 
 //
@@ -632,4 +677,50 @@ it('applies safe traversal limits to ordinary path segments and nodes', function
             maxDepth: 2,
             throwOnTooDeep: true,
         ))->toThrow(RuntimeException::class);
+});
+
+it('keeps array-only safe paths from invoking object traversal hooks', function () {
+    $object = new class {
+        public int $calls = 0;
+
+        public function __isset(string $name): bool
+        {
+            $this->calls++;
+
+            return $name === 'name';
+        }
+
+        /** @return list<string> */
+        public function all(): array
+        {
+            $this->calls++;
+
+            return ['available'];
+        }
+    };
+
+    $data = ['rows' => [$object, ['name' => 'array']], 'instance' => $object];
+    expect(DotNotation::getSafe($data, 'rows.*.name', 'absent', allowObjects: false))->toBe(['absent', 'array'])
+        ->and(DotNotation::getSafe($data, 'instance.*', 'absent', allowObjects: false))->toBe('absent')
+        ->and(DotNotation::getSafe($data, 'instance.{first}', 'absent', allowObjects: false))->toBe('absent')
+        ->and(DotNotation::getSafe($data, 'instance', allowObjects: false))->toBe($object)
+        ->and($object->calls)->toBe(0)
+        ->and(DotNotation::getSafe($data, 'instance.*'))->toBe(['available']);
+});
+
+it('resolves wide and long paths without putting them into the process cache', function () {
+    $longKey = str_repeat('a', 513);
+    $longPath = $longKey . '.value';
+    $deepPath = str_repeat('level.', 32) . 'value';
+    $deep = ['value' => 5];
+    for ($depth = 0; $depth < 32; $depth++) {
+        $deep = ['level' => $deep];
+    }
+
+    expect(DotNotation::get([$longKey => ['value' => 3]], $longPath))->toBe(3)
+        ->and(DotNotation::get($deep, $deepPath))->toBe(5);
+
+    $parser = new ReflectionMethod(\Infocyph\ArrayKit\Array\DotNotationPathOps::class, 'splitPath');
+    $static = $parser->getStaticVariables();
+    expect($static['cache'])->toBeArray()->not->toHaveKeys([$longPath, $deepPath]);
 });
