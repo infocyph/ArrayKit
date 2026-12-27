@@ -40,7 +40,13 @@ final readonly class LazyCollection implements IteratorAggregate
      */
     public static function from(iterable $source): self
     {
-        if (is_array($source) && !self::hasReferencedEntries($source)) {
+        if (is_array($source)) {
+            foreach ($source as $key => $_) {
+                if (\ReflectionReference::fromArrayElement($source, $key) !== null) {
+                    return self::fromReplay($source, null);
+                }
+            }
+
             return new self(static fn(): array => $source);
         }
 
@@ -321,7 +327,7 @@ final readonly class LazyCollection implements IteratorAggregate
     {
         $replay = new LazyReplay($source, $maxItems);
 
-        return self::fromFactory(
+        return new self(
             /** @return Generator<TSourceKey, TSourceValue> */
             static fn(): Generator => $replay->cursor(),
         );
@@ -334,12 +340,6 @@ final readonly class LazyCollection implements IteratorAggregate
     private static function fromTraversable(Traversable $source): self
     {
         return self::fromReplay($source, null);
-    }
-
-    /** @param array<array-key, mixed> $source */
-    private static function hasReferencedEntries(array $source): bool
-    {
-        return array_any(array_keys($source), fn($key) => \ReflectionReference::fromArrayElement($source, $key) !== null);
     }
 
     /**

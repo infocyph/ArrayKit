@@ -99,14 +99,6 @@ class DotNotation
     }
 
     /**
-     * Retrieve a value from the array using dot notation.
-     */
-    private static function getValue(mixed $target, int|string $key, mixed $default): mixed
-    {
-        return self::resolveValue($target, $key, $default);
-    }
-
-    /**
      * @param array<int, string>|int|string $key
      * @throws \RuntimeException
      */
@@ -128,7 +120,7 @@ class DotNotation
                 return self::value($default);
             }
 
-            return is_array($target) && ArraySingle::exists($target, $key)
+            return is_array($target) && array_key_exists($key, $target)
                 ? $target[$key]
                 : self::value($default);
         }
@@ -236,23 +228,20 @@ class DotNotation
         return $missing;
     }
 
+    /** @param array<array-key, mixed> $target */
     private static function resolveValue(
-        mixed $target,
+        array $target,
         int|string $key,
         mixed $default,
         ?int $maxDepth = null,
         ?int $maxNodes = null,
         bool $throwOnTooDeep = false,
     ): mixed {
-        if (self::isDirectKey($key) && is_array($target) && ArraySingle::exists($target, $key)) {
-            return $target[$key];
+        if (self::isDirectKey($key)) {
+            return array_key_exists($key, $target) ? $target[$key] : self::value($default);
         }
 
         $keyPath = (string) $key;
-        if (!str_contains($keyPath, '.') && !str_contains($keyPath, '\\')) {
-            return self::value($default);
-        }
-
         $missing = self::missing();
         $resolved = ($maxDepth === null || $maxNodes === null)
             ? self::traverseGet($target, DotNotationPathOps::splitPath($keyPath), $default, $missing)
